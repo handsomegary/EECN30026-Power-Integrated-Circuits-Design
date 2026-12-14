@@ -1,0 +1,23 @@
+﻿# Simulator output and model files are not tracked
+results/
+*.lis
+*.mt*
+*.ms*
+*.ma*
+*.tr*
+*.ac*
+*.sw*
+*.st*
+*.ic*
+*.pa*
+*.raw
+*.l
+models/*
+!models/README.md
+HW1/models/*
+!HW1/models/README.md
+__pycache__/
+*.pyc
+*.log
+*.aux
+*.out
