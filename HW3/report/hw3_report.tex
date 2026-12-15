@@ -1,0 +1,267 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx,booktabs,amsmath,float,hyperref,xspace,tikz}
+\usepackage{fontspec}
+\usetikzlibrary{arrows.meta,positioning}
+\hypersetup{pdfauthor={anonymous},pdfcreator={anonymous},pdfproducer={anonymous},pdftitle={PMIC Homework 3},pdfsubject={},pdfkeywords={}}
+\graphicspath{{../figures/}}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\makeatletter\newcommand\tableinput[1]{\@@input #1 }\makeatother
+\newcommand{\us}{\,$\mu$s\xspace}
+\title{Power Management IC Design --- Homework 3 (2025)\\[2pt]\large Voltage-mode buck converter with Type III compensation;\\ end-point prediction (EPP) with Type III and Type I compensation}
+\author{School\_StudentID\_hw3 \quad (Name: \texttt{<NAME>}, Student ID: \texttt{<STUDENT\_ID>})}
+\date{}
+\begin{document}
+\maketitle
+
+\section*{0. Setup and conventions}
+\begin{itemize}\setlength\itemsep{1pt}
+\item Simulator: Synopsys HSPICE S-2021.09 (Windows, batch mode), \texttt{.option runlvl=5 method=gear}. A run was accepted only after
+      checking the \texttt{.lis} (no errors, ``job concluded'') and the measurement files.
+\item Process: CIC 0.18\,$\mu$m teaching model \texttt{cic018.l}, corner TT, 25\,$^\circ$C. All transistors are 3.3-V \texttt{N\_33}/\texttt{P\_33}
+      ($L_{min}=0.35\,\mu$m); resistors are high-resistance poly \texttt{rnhr1000} ($\approx$1.04\,k$\Omega$/sq);
+      on-chip capacitors use the process MIM model \texttt{MIMCAPS} (1\,fF/$\mu$m$^2$). Capacitors above 10\,pF are built from equal plates of
+      at most 10\,pF, because the model's series-inductance expression turns negative for plates wider than $\approx$135\,$\mu$m
+      (\texttt{tb\_mimcap.sp}: 0.8/25.5/151\,pF read 0.811/25.65/151.9\,pF at 1\,MHz).
+\item No ideal devices inside the converter: the bias currents and the reference come from the constant-$g_m$ circuit and the bandgap of HW2
+      (\texttt{../HW2/cgm.inc}, \texttt{../HW2/bgr.inc}, $V_{BG}=1.354$\,V); error amplifier, comparators, logic, dead-time control, drivers and
+      power switches are transistor level. Only the off-chip parts given in the handout (L = 4.7\,$\mu$H with $R_{DCR}$ = 150\,m$\Omega$,
+      $C_L$ = 47\,$\mu$F with $R_{ESR}$ = 30\,m$\Omega$), the input supply and the load (resistor plus a current-source ``electronic load'')
+      are ideal elements of the test bench.
+\item Every converter starts from $V_{IN}=0$ (10\us ramp); nothing is initialised with \texttt{.ic}.
+\item Ripple, efficiency and load regulation use averages over whole switching cycles (between rising edges of $V_{LX}$).
+      Recovery time = time from the load edge until $V_{OUT}$ stays within $\pm$5\,mV of its new steady value.
+\item All subcircuit parameters carry unique prefixes (\texttt{k\_}, \texttt{me\_}, \texttt{rc\_}): with HSPICE's default \texttt{parhier=global} a top-level
+      \texttt{.param} of the same name would silently override them.
+\end{itemize}
+
+%==========================================================================
+\section{Part I: conventional voltage-mode buck with Type III compensation}
+\subsection{Circuit}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize, blk/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, inner sep=3pt}, >={Stealth[length=2mm]}]
+\node[blk] (bg) {constant-$g_m$ bias +\\ bandgap (HW2)\\ $V_{BG}$ = 1.354 V};
+\node[blk, right=6mm of bg] (ref) {divider + soft start\\ $V_{REF}$ = 0.6 V};
+\node[blk, right=6mm of ref] (ea) {two-stage EA\\ + Type III network};
+\node[blk, below=6mm of bg] (por) {power-on enable\\ (RC delay)};
+\node[blk, below=6mm of ref] (osc) {ramp / clock\\ 0.145 V $\ldots$ $V_{BG}$\\ 1.25 MHz};
+\node[blk, below=6mm of ea] (pwm) {PWM comparator\\ + SR latch\\ (max-duty reset)};
+\node[blk, right=6mm of pwm] (dt) {dead time +\\ tapered drivers};
+\node[blk, right=6mm of dt] (pw) {MP 20 mm / MN 8 mm\\ L, DCR, C, ESR, load};
+\draw[->] (bg) -- (ref); \draw[->] (ref) -- (ea); \draw[->] (bg) -- (por); \draw[->] (osc) -- (pwm);
+\draw[->] (ea) -- node[right]{$V_C$} (pwm); \draw[->] (pwm) -- (dt); \draw[->] (dt) -- (pw);
+\draw[->] (pw.north) |- node[above, pos=0.75]{$V_{OUT}$} (ea.east);
+\draw[->] (por.south) -- ++(0,-3mm) -| node[below, pos=0.25]{EN (gates the latch output, holds $V_{REF}$ at 0)} (pwm.south);
+\end{tikzpicture}
+\caption{Part I block diagram (netlist \texttt{buck.inc}, cells in \texttt{cells.inc}).}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{p{2.4cm}p{7.5cm}p{5.3cm}}\toprule
+Block & Implementation & Key sizes / values\\\midrule
+Power switches & MP \texttt{P\_33}, MN \texttt{N\_33}, $L=0.35\,\mu$m & MP 400$\times$50\,$\mu$m, MN 160$\times$50\,$\mu$m\\
+Drivers & 4-stage tapered inverters ($\times$1, 6, 36, 216) per switch & last stage 8$\times$(27/54\,$\mu$m)\\
+Dead time & NAND/NOR non-overlap with 3-inverter feedback from each gate & each switch turns on only after the other gate has switched\\
+Error amplifier & two-stage Miller op-amp, PMOS input, $C_c$ = 3\,pF + $R_z$ & DC gain 3.5$\cdot$10$^4$ at $V_C$ = 0.4 V, tail 20\,$\mu$A\\
+Ramp / clock & $I$ = 8.5\,$\mu$A into $C_T$ = 4.3\,pF, comparators at $V_H=V_{BG}$, $V_L$ = 0.145 V, SR latch & ramp 1.21\,V$_{pp}$, $f_{SW}$ = 1.245\,MHz\\
+PWM & comparator (ramp vs $V_C$), NOR SR latch: set by the clock, reset by PWM \emph{or} ramp $>V_H$ & max. duty $<$ 100\,\%\\
+Reference & \texttt{rnhr1000} divider of $V_{BG}$, 5\,pF soft-start capacitor & $V_{REF}$ = 0.600 V, $\tau\approx$ 10\us\\
+Power-on enable & 4.2\,M$\Omega$ / 10\,pF from $V_{IN}$, two inverters & switching starts $\approx$ 25\us after $V_{IN}$\\\bottomrule
+\end{tabular}
+\caption{Part I building blocks.}
+\end{table}
+
+\textbf{Fixing ``internal timestep too small''.} The first transient of the draft stopped at $t\approx17$\us. At that moment the bias and
+the bandgap were still starting ($V_{BG}$ = 0.63 V), the clock had not run yet, and the PWM latch had powered up in the ``on'' state: with no
+maximum-duty limit the high-side switch stayed on, the inductor current ran up to 4.2\,A and the solver collapsed. \texttt{method=gear} alone did
+not help (same failure). The fixes were in the circuit: (i) a power-on enable that keeps both switches off and the reference at 0\,V until the bias
+is up, (ii) the end of the ramp also resets the latch (maximum duty), (iii) a two-threshold clock generator (ramp discharged from $V_H$
+to $V_L$ by an SR latch, as in the handout) instead of a single-threshold one-shot, which had produced irregular switching (split and skipped pulses, 30\,mV ripple),
+(iv) tapered drivers and GEAR integration. After that every bench runs to completion; the only remaining HSPICE warning is a model-internal
+capacitor of \texttt{rnhr1000} with both ends on ground.
+
+\subsection{Type III compensation}
+Names follow the handout schematic (p.\,2): $C_2\parallel(R_2+C_1)$ between $V_C$ and $V_{FB}$, $R_{f1}\parallel(R_3+C_3)$ between $V_{OUT}$ and $V_{FB}$
+($C_2$ and $C_3$ are swapped in the formula slide). With $L$ = 4.7\,$\mu$H and $C$ = 47\,$\mu$F, $f_0$ = 10.7\,kHz; the ESR zero is at 113\,kHz.
+With this ramp (1.21\,V$_{pp}$) the handout reference values would put the crossover at 0.67--1.07\,MHz (high-frequency gain $R_2/R_3$ = 2200),
+i.e. at $f_{SW}$, so they were only a starting point. The first design (zeros at $0.5f_0$ and $f_0$, $f_c\approx60$\,kHz) had a slow tail: a load step recovered only after 67--83\us (the $R_2C_1$ = 30\us doublet). The final values move the first zero up and the crossover to 75--120\,kHz:
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc|cccc}\toprule
+ & $R_{f1}=R_{f2}$ & $R_2$ & $C_1$ & $C_2$ & $R_3$ & $C_3$ & $f_{z1}$ & $f_{z2}$ & $f_{p1}$ & $f_{p2}$\\\midrule
+Limit & $<$3\,M$\Omega$ & -- & $<$500\,pF & $<$10\,pF & $<$10\,k$\Omega$ & $<$500\,pF & & & &\\
+Used & 96\,k$\Omega$ & 250\,k$\Omega$ & 25.5\,pF & 0.80\,pF & 5.9\,k$\Omega$ & 151\,pF & 25.0\,kHz & 10.4\,kHz & 180\,kHz & 821\,kHz\\\bottomrule
+\end{tabular}
+\caption{Compensation values ($f_{z1}=1/2\pi R_2C_1$, $f_{z2}=1/2\pi C_3(R_{f1}+R_3)$, $f_{p1}=1/2\pi R_3C_3$, $f_{p2}=1/2\pi R_2(C_1\parallel_s C_2)$).}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.66\textwidth]{p1_loop.png}
+\caption{Averaged loop gain ($T=A(s)\,V_{IN}/V_{ramp}\,H(s)$, ideal EA, switch resistance 0.15\,$\Omega$). Type III: $f_c$ = 74 / 91 / 123\,kHz at
+$V_{IN}$ = 2.7 / 3.3 / 4.3\,V with 78--84$^\circ$ phase margin (\texttt{comp\_design.py}). The Type I curves belong to Part II.}
+\end{figure}
+
+\subsection{Results}
+\begin{table}[H]\centering\small
+\begin{tabular}{lccccc}\toprule
+Parameter & Spec & 3.3 V & 2.7 -- 4.3 V (range) & Unit & \\\midrule
+\tableinput{p1_table.tex}
+\bottomrule
+\end{tabular}
+\caption{Designed specifications (TT, 25\,$^\circ$C). Efficiency includes the controller current (total input current).
+$^{a}$\,Settled value, $V_{IN}$ = 3.3\,V, 200\us per load level, averaged 100--200\us after each step (\texttt{tb\_loadreg\_fine.sp});
+resolution $\pm$0.03\,mV/A. $^{b}$\,80-\us staircase at 2.7/3.3/4.3\,V (\texttt{tb\_loadreg.sp}); it still contains a slow settling tail.}
+\end{table}
+\textbf{Load regulation.} The handout limit, 0.05\,mV/A, is only 20\,$\mu$V for the 400\,mA step (17\,ppm of $V_{OUT}$).
+In a voltage-mode loop with an integrating Type III compensator the DC error is set by the finite EA gain only: the duty cycle has to rise by
+$\Delta I\,(R_{DCR}+R_{on})/V_{IN}$, i.e. $V_C$ moves by 65\,mV (simulated), which needs $65\,\text{mV}/3.5\cdot10^4\approx1.9\,\mu$V at $V_{FB}$, or
+$\approx$\,4\,$\mu$V at the output ($\approx$\,0.01\,mV/A). That is below what a switching transient resolves: at constant load the cycle-averaged
+$V_{OUT}$ of consecutive 25\us windows wanders by up to 13\,$\mu$V. In addition, after each load step $V_{OUT}$ approaches its final value with a
+slow tail of $\approx$\,25\,$\mu$V that lasts $\approx$\,100\us. The 80-\us staircase (figure below, coloured) samples this tail and reads
+0.05--0.06\,mV/A; with 200\us per level and averaging 100--200\us after each step, the three levels (100/300/500\,mA) agree within
+2.6\,$\mu$V: 0.006\,mV/A, with a resolution of about $\pm$0.03\,mV/A. The spec is therefore met, but only just within what the simulation can resolve;
+the value should be read as ``below 0.04\,mV/A''.
+
+\textbf{Total input current at 100 mA:} 38.2\,mA at $V_{IN}$ = 3.3\,V (46.5\,mA at 2.7\,V, 29.5\,mA at 4.3\,V), i.e. $P_{IN}$ = 125.9\,mW for
+$P_{OUT}$ = 119.7\,mW (95.1\,\%). $f_{SW}$ = 1.25\,MHz (inside the 0.5--2\,MHz range) rather than exactly 1\,MHz: with $R_{ESR}$ = 30\,m$\Omega$ the ripple is
+mainly $R_{ESR}\,\Delta I_L$, and at 1\,MHz and 4.3\,V ($\Delta I_L\approx$ 184\,mA) it would be 5.8\,mV (simulated), above the 5\,mV limit.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.7\textwidth]{p1_steady_state.png}
+\caption{Steady state at $V_{IN}$ = 3.3\,V, 100\,mA: output ripple, switching node (frequency), inductor current.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.7\textwidth]{p1_pwm.png}\\
+\includegraphics[width=0.7\textwidth]{p1_startup.png}
+\caption{Top: ramp and EA output. Bottom: start-up from $V_{IN}=0$ (power-on enable, then soft start), no overshoot.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.7\textwidth]{p1_load_step.png}
+\caption{Load transient 100\,$\rightarrow$\,500\,$\rightarrow$\,100\,mA: output voltage (three $V_{IN}$), inductor current and load current.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\textwidth]{p1_load_step_zoom.png}
+\caption{Zoom of the load edges; grey band: $\pm$5\,mV around the final value, dotted line: recovery time at 3.3\,V.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\textwidth]{p1_load_regulation.png}
+\caption{Load regulation: staircase 100\,$\rightarrow$\,500\,mA (80\us per step) and cycle-averaged $\Delta V_{OUT}$ versus load.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.55\textwidth]{p1_efficiency.png}
+\caption{Efficiency versus load (from the staircase run; 100 mA point also from the steady-state run).}
+\end{figure}
+
+\textbf{Discussion.}
+\begin{itemize}\setlength\itemsep{1pt}
+\item Ripple: $\Delta I_L$ = 114/132/150\,mA$_{pp}$ at 2.7/3.3/4.3\,V; the output ripple (3.4/4.0/4.5\,mV) is $\approx R_{ESR}\Delta I_L$ plus a small capacitive
+      part ($\Delta I_L/8f_{SW}C\approx$ 0.3\,mV), so the ESR, not $C$, sets the minimum switching frequency (1.25\,MHz chosen).
+\item Load transient: the drop of 21\,mV is close to $\Delta I/(2\pi f_cC)$ = 0.4\,A$/(2\pi\cdot$90\,kHz$\cdot$47\,$\mu$F) = 15\,mV plus $R_{ESR}\Delta I$ = 12\,mV
+      (the two do not add at the same instant). The recovery (11.6--16.9\us) is short because the first Type III zero sits at 25\,kHz,
+      close to $f_c$; with the zero at $0.5f_0$ the low-frequency doublet produced a 30-\us tail and 67--83\us recovery.
+      The recovery is fastest at 4.3\,V, where the modulator gain $V_{IN}/V_{ramp}$ and hence $f_c$ is highest.
+\item Efficiency: 94.3--95.4\,\% at 100\,mA including the controller; at 500\,mA it falls to 86--87\,\%, where $I^2R_{DCR}$ alone is 37.5\,mW of the
+      $\approx$\,91\,mW loss, i.e. the given inductor DCR dominates at heavy load.
+\item Line: $V_{OUT}$ stays at 1.1987--1.1988\,V over 2.7--4.3\,V; the 1.3\,mV offset from 1.2\,V is the resistor-divider ratio of the reference.
+\end{itemize}
+
+%==========================================================================
+\section{Part II (bonus): end-point prediction (EPP), Type III and Type I}
+\subsection{Principle}
+End-point prediction (EPP) for voltage-mode buck converters (M.~Siu, P.~K.~T.~Mok \emph{et al.}, IEEE TCAS-II, vol.\,53, no.\,4, Apr.\,2006; course handout
+``Switching Converter Design'', slides 15--23). In a conventional converter $D=(V_a-V_L)/(V_H-V_L)$ with a fixed ramp, so a new $V_{REF}$ (or $V_{IN}$)
+requires the EA output to move to a new value, which a large compensation capacitor makes slow. EPP predicts the end point:
+\[ V_H = bV_{IN}+V_L,\qquad V_a = V_{a1}+V_{REF}\quad\Rightarrow\quad D=\frac{V_{REF}+V_{a1}-V_L}{bV_{IN}}=\frac{V_{REF}}{bV_{IN}}=\frac{V_{OUT}}{V_{IN}}\ \ \text{for } V_{a1}=V_L, \]
+with $b$ equal to the feedback ratio ($V_{OUT}=V_{REF}/b$). The EA output $V_{a1}$ then stays at $\approx V_L$ for every $V_{REF}$ and $V_{IN}$
+(it only corrects the losses), and the reference step reaches the duty cycle directly through the adder. The ramp amplitude $bV_{IN}$ is also an
+input-voltage feed-forward: the modulator gain $V_{IN}/(V_H-V_L)=1/b$ is independent of $V_{IN}$.
+
+\subsection{Implementation (\texttt{part2.inc})}
+\begin{itemize}\setlength\itemsep{1pt}
+\item $b=1/3$ as in the paper: $V_{REF}$ = 0.400\,V and $R_{f1}=2R_{f2}$ give $V_{OUT}$ = 1.2\,V; a transmission-gate tap select (\texttt{dvs}) switches
+      $V_{REF}$ to 0.533\,V ($V_{OUT}$ = 1.6\,V) for the tracking test. All four converters use this reference and divider, so they differ only in
+      the modulator and the compensation.
+\item Ramp generator (handout VCO): $V_{IN}/3$ (resistor divider) $\rightarrow$ op-amp + NMOS V-to-I converter, $I=V_{IN}/(3R_1)$; PMOS mirrors feed
+      $C_T$ and a second $R_1$ on top of the buffered $V_L$ = 0.45\,V, so $V_H=V_L+V_{IN}/3$. $C_T$ is connected between the ramp and $V_L$, and the
+      reset switch shorts it to $V_L$, so the ramp cannot undershoot $V_L$; the period $C_TR_1$ does not depend on $V_{IN}$
+      ($R_1$ = 200\,k$\Omega$, $C_T$ = 3.6\,pF).
+\item Adder (handout ``voltage summation circuit''): $V_{a1}\rightarrow$ V-to-I converter ($I_A=V_{a1}/R_A$) $\rightarrow$ PMOS mirror into $R_A$ on top
+      of a $V_{REF}$ follower: $V_a=V_{REF}+V_{a1}$ ($R_A$ = 200\,k$\Omega$).
+\item Comparators of the EPP modulator run at 4$\times$ the bias of Part I; the $V_L$ follower has a 10\,pF MIM decoupling capacitor.
+\item Type III network: same $R_2$, $C_1$, $C_2$, $R_3$, $C_3$, $R_{f1}$ as Part I, op-amp EA. EPP with Type III gives $f_c\approx$ 100\,kHz at every
+      $V_{IN}$ (Part I: 74--123\,kHz).
+\item Type I (handout Part II figure): transconductance amplifier (5-transistor OTA, $g_m$ = 3.86\,$\mu$S, simulated) driving $C_c$ = 200\,pF to
+      ground, $R_{f1}$ = 1.5\,M$\Omega$, $R_{f2}$ = 0.75\,M$\Omega$: $A(s)=g_m/(3sC_c)$, integrator unity-gain 1.02\,kHz. The averaged model gives
+      $f_c$ = 2.1--3.7\,kHz, PM 69--79$^\circ$, GM $\geq$ 11\,dB (conventional, $f_c$ scales with $V_{IN}$) and $f_c$ = 2.8--3.1\,kHz, PM 73--75$^\circ$
+      (EPP, independent of $V_{IN}$). An OTA is used instead of an op-amp integrator because the op-amp integrator output carries a copy of
+      $V_{REF}$ ($V_{a1}=V_{REF}+\ldots$), which the EPP adder would count twice: a first version built that way overshot by 0.4\,V on the
+      reference step.
+\end{itemize}
+Open-loop check of the EPP modulator (\texttt{p2/epp\_mod.sp}, $V_{a1}$ forced to $V_L$, $V_{REF}$ = 0.4\,V): at $V_{IN}$ = 2.7/3.3/4.3\,V the duty cycle is 0.441/0.384/0.308 against the ideal $V_{REF}/(bV_{IN})$ = 0.444/0.364/0.279,
+$V_H-V_L$ = 1.102\,V at 3.3\,V (ideal 1.100\,V) and $f_{SW}$ = 1.23\,MHz at all three inputs. The remaining excess of 0--0.03 is the
+16--23\,ns comparator, latch and driver delay; in closed loop $V_{a1}$ corrects it with a few mV.
+
+\subsection{Results}
+All four converters share the bandgap, reference, divider and power stage; $V_{IN}$ = 3.3\,V, 12\,$\Omega$ load (100\,mA) unless stated.
+Settling and recovery are measured into a $\pm$5\,mV band around the final value (the ripple is $\pm$2\,mV).
+
+\begin{table}[H]\centering\small
+\caption{Part II: reference tracking (1.2\,$\leftrightarrow$\,1.6\,V), load step (100\,$\leftrightarrow$\,500\,mA, 100\,ns edges) and line step
+(3.3\,$\rightarrow$\,4.3\,V in 5\us) at $V_{OUT}$ = 1.2\,V. $\Delta V_{EA}$: swing of the cycle-averaged EA output during the upward reference step.}
+\begin{tabular}{lrrrrrrrr}\toprule
+ & \multicolumn{4}{c}{reference tracking} & \multicolumn{2}{c}{load step} & \multicolumn{2}{c}{line step}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+ & $t_{up}$ & $t_{dn}$ & overshoot & $\Delta V_{EA}$ & drop & recovery & deviation & recovery\\
+ & (\us) & (\us) & (mV) & (mV) & (mV) & (\us) & (mV) & (\us)\\\midrule
+\tableinput{p2_table.tex}
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[H]\centering\includegraphics[width=0.86\textwidth]{../figures/p2_tracking.png}
+\caption{Reference tracking. Top two rows: Type III; bottom two rows: Type I. Cycle-averaged (one switching period) $V_{OUT}$ and EA output
+($V_C$ for the conventional ramp, $V_{a1}$ for EPP); dotted: $3V_{REF}$.}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.92\textwidth]{../figures/p2_load_line.png}
+\caption{Load step up, load step down and line step. Top: Type III, bottom: Type I. Thick: one-period average, shaded: switching waveform.}\end{figure}
+
+\subsection{Discussion: Type III vs.\ Type I, with and without EPP}
+\begin{itemize}\setlength\itemsep{2pt}
+\item \textbf{EA output.} With EPP the steady-state EA output no longer depends on the operating point: $V_{a1}$ = 0.435/0.445\,V (Type III) and
+      0.443/0.452\,V (Type I) at $V_{OUT}$ = 1.2/1.6\,V, against $V_C$ = 0.431/0.621\,V and 0.456/0.643\,V for the conventional ramp. This is the
+      end-point prediction: the 190-mV move of the EA output, which a Type I integrator has to slew through its 200-pF capacitor, is not needed.
+\item \textbf{Type I, reference tracking.} The conventional converter follows the reference with the slow integrator ($f_c\approx$ 3\,kHz) and needs
+      300\us. With EPP the new reference reaches the duty cycle directly, $V_{OUT}$ arrives at 1.6\,V after 40\us and the settling time halves
+      (159/199\us). The cost is an overshoot of 108\,mV: the duty step excites the LC filter at $f_0$ = 10.7\,kHz, and the 3-kHz loop is too slow
+      to damp it, so the response is that of the lightly damped open-loop filter. A slower reference slope (soft step) would remove it.
+\item \textbf{Type III, reference tracking.} Both converters need 82--90\us and track with no overshoot. With Type III the EA output already
+      jumps within a few \us through $C_2$/$R_3C_3$ (fast proportional path), and the remaining settling is set by the closed-loop pole near the
+      compensation zero $f_{z2}$ = 10.4\,kHz ($\tau\approx$ 15--20\us), which EPP does not change. EPP therefore helps Type III only by keeping
+      $V_{a1}$ centred (more headroom for the EA), not in speed.
+\item \textbf{Line step.} EPP is the clear winner: the ramp height follows $V_{IN}$ (feed-forward), so the duty cycle is corrected within one
+      cycle. The overshoot for a 1-V input step drops from 19 to 7\,mV with Type III and from 366 to 51\,mV with Type I; recovery halves in both
+      cases (44\,$\rightarrow$\,22\us, 232\,$\rightarrow$\,108\us).
+\item \textbf{Load step.} EPP does not predict the load, so the drop is the same (20--21\,mV Type III, 144--147\,mV Type I). The EPP Type I
+      recovers faster on the downward step (102 vs.\ 195\us) because its modulator gain is $1/b$ = 3 at every $V_{IN}$ instead of
+      $V_{IN}/V_{ramp}$ = 2.7.
+\item \textbf{Type III vs.\ Type I.} The Type III loop ($f_c\approx$ 100\,kHz) is 7$\times$ better in load-step drop and 10--14$\times$ faster in
+      recovery than Type I ($f_c\approx$ 3\,kHz), and only Type III meets the Part I transient specification. Type I needs only one small OTA and one
+      capacitor, and with EPP it becomes acceptable for line and reference changes, but not for fast load steps. In this design the best result
+      is EPP with Type III: Part I load-step performance and a 3$\times$ smaller line transient.
+\end{itemize}
+
+%==========================================================================
+\section{Limitations}
+\begin{itemize}\setlength\itemsep{1pt}
+\item The CIC 0.18\,$\mu$m kit has no 5-V devices: the 3.3-V transistors run up to $V_{IN}$ = 4.3\,V as the homework range requires, beyond their nominal rating.
+\item Only the TT corner at 25\,$^\circ$C was simulated; $f_{SW}$ and the ramp depend on the bias current and the MIM capacitance.
+\item Off-chip L and C are ideal apart from DCR and ESR; no bond-wire or PCB parasitics; the power-switch layout parasitics are not modelled.
+\item Load regulation at the 10\,$\mu$V level is at the resolution of the transient simulation (see Part I results).
+\end{itemize}
+
+\section{Files}
+\begin{itemize}\setlength\itemsep{1pt}
+\item Part I: \texttt{cells.inc}, \texttt{buck.inc}; benches \texttt{tb\_ss.sp} (start-up, steady state, efficiency), \texttt{tb\_step.sp} (load transient),
+      \texttt{tb\_loadreg.sp}, \texttt{tb\_loadreg\_fine.sp} (load regulation), \texttt{tb\_mimcap.sp}; \texttt{comp\_design.py}; analysis \texttt{analyze\_hw3.py}.
+\item Part II: \texttt{part2.inc}; benches \texttt{p2/tb\_track\_*.sp}, \texttt{p2/tb\_load\_*.sp} (written by \texttt{gen\_part2\_tb.py}); \texttt{p2/epp\_mod.sp}, \texttt{p2/ota\_char.sp}; analysis \texttt{analyze\_part2.py}.
+\item Shared with HW2: \texttt{../HW2/cgm.inc}, \texttt{../HW2/bgr.inc}; model \texttt{../models/cic018.l} (not included).
+\end{itemize}
+\end{document}
