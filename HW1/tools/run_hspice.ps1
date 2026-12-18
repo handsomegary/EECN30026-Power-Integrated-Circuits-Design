@@ -7,7 +7,13 @@ param(
     [int]$TimeoutSec = 900
 )
 $ErrorActionPreference = 'Stop'
+# HSPICE install folder: environment variable HSPICE_HOME, otherwise derived from hspice.exe on PATH (<home>\WIN64\hspice.exe)
 $installDir = $env:HSPICE_HOME
+if (-not $installDir) {
+    $cmd = Get-Command hspice.exe -ErrorAction SilentlyContinue
+    if (-not $cmd) { throw 'Set HSPICE_HOME to the HSPICE install folder (the one that contains WIN64\hspice.exe).' }
+    $installDir = Split-Path (Split-Path $cmd.Source -Parent) -Parent
+}
 $hspiceExe = Join-Path $installDir 'WIN64\hspice.exe'
 $env:installdir = $installDir
 

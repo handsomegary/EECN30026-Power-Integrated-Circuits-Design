@@ -1,11 +1,14 @@
-"""Draws the Part 1 LDO and the Part 2 module schematics as SVG (../figs/*.svg), matching the netlists."""
+"""Draws the Part 1 LDO and the Part 2 module schematics as SVG (../figs/p1_schematic.svg, p2_schematic.svg),
+matching the netlists; used by the legacy HTML report. The IEEE report draws its schematics with CircuiTikZ
+(report/fig_p1_schematic.tex, fig_p2_schematic.tex)."""
 import os
 from schem import Svg, RED
+
 
 FIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'figs')
 
 
-def part1():
+def part1(pr=False):
     s = Svg(1010, 540)
     TOP, GND, PB, NB = 40, 510, 62, 488
     s.line((40, TOP), (985, TOP), width=2.2); s.text(44, TOP - 8, 'V<tspan font-size="9">IN</tspan> (2.7–4.3 V)', 12, bold=True)
@@ -58,11 +61,11 @@ def part1():
     s.dot(870, 200); s.cap(870, 200, 280, 'C<tspan font-size="9">OUT</tspan>', 'right', '4.7 µF')
     s.res(870, 280, 360, 'R<tspan font-size="9">ESR</tspan>', 'right', '0.1 Ω'); s.line((870, 360), (870, GND))
     s.dot(960, 200); s.isrc(960, 200, 330); s.text(960, 360, 'I<tspan font-size="9">LOAD</tspan>', 11, 'middle', bold=True); s.line((960, 330), (960, GND))
-    s.text(40, 532, 'W/L in µm, ×m = parallel fingers. V_REF = 1.2 V (ideal). Crossing wires without a dot are not connected.', 9.5, color='#555555')
-    open(os.path.join(FIG, 'p1_schematic.svg'), 'w', encoding='utf-8').write(s.svg())
+    s.foot = len(s.e); s.text(40, 532, 'W/L in µm, ×m = parallel fingers. V_REF = 1.2 V (ideal). Crossing wires without a dot are not connected.', 9.5, color='#555555')
+    return s
 
 
-def part2():
+def part2(pr=False):
     s = Svg(1000, 560)
     TOP, GND = 40, 520
     s.line((40, TOP), (975, TOP), width=2.2); s.text(44, TOP - 8, 'V<tspan font-size="9">IN</tspan> = 3.3 V', 12, bold=True)
@@ -71,7 +74,7 @@ def part2():
     s.poly([(250, 150), (250, 250), (350, 200)], fill='#f7f7f7')
     s.text(272, 205, 'EA', 13, bold=True)
     s.text(256, 176, '+', 13, bold=True); s.text(257, 236, '−', 14, bold=True)
-    s.line((250, 170), (215, 170)); s.text(211, 174, 'V<tspan font-size="9">REF</tspan> = 1.2 V', 11, 'end', bold=True)
+    s.line((250, 170), (215, 170)); s.text(211, 174, 'V<tspan font-size="9">REF</tspan>' + ('' if pr else ' = 1.2 V'), 11, 'end', bold=True)
     s.text(325, 104, 'EA: M5/M6, M10/M12, M18/M19 (slide 18)', 9.5, 'middle', color='#555555')
     s.text(325, 117, 'I<tspan font-size="8">BIAS</tspan>·EN: HP 0.5 µA, LP 0.1 µA', 9.5, 'middle', color='#555555')
     s.text(325, 130, 'MSUP opens EA supply when EN = 0', 9.5, 'middle', color='#555555')
@@ -82,6 +85,8 @@ def part2():
     s.res(410, 270, 360, 'R<tspan font-size="9">C</tspan>', 'left', 'HP 150 k / LP 1.5 MΩ'); s.line((410, 360), (410, GND))
     s.mos(480, 330, 'n', 'right', 'MEPD', 'gate = EN̅'); s.line((480, 200), (480, 300)); s.line((480, 360), (480, GND))
     s.line((506, 330), (526, 330))
+    if pr:
+        s.text(516, 354, 'EN̅', 11, 'middle', bold=True); s.text(631, 334, 'TR', 11, bold=True)
     # replica and pass device (NMOS source followers)
     s.line((560, 200), (560, 130), (574, 130))
     s.line((560, 130), (560, 85), (710, 85), (710, 130), (734, 130)); s.dot(560, 130)
@@ -106,14 +111,21 @@ def part2():
     s.line((760, 260), (690, 260), (690, 460), (100, 460), (100, 365), (150, 365)); s.dot(760, 260)
     # transition logic
     s.rect(40, 60, 170, 82, dash='4 3')
-    s.text(125, 78, 'Transition logic (CMOS)', 10, 'middle', bold=True)
+    if pr:
+        s.text(125, 96, 'Transition', 10, 'middle', bold=True); s.text(125, 118, 'logic', 10, 'middle', bold=True)
+    else:
+        s.text(125, 78, 'Transition logic (CMOS)', 10, 'middle', bold=True)
     s.text(125, 95, 'latch: S = EN·EN̅<tspan font-size="8">o</tspan>, R = EN̅', 9.5, 'middle')
     s.text(125, 110, 'TR = EN·EN<tspan font-size="8">o</tspan>·Q̅', 9.5, 'middle')
     s.text(125, 125, 'EN<tspan font-size="8">o</tspan> = other module enable', 9, 'middle', color='#555555')
-    s.line((175, 142), (175, 307)); s.text(181, 290, 'SEL = TR', 9.5, bold=True)
-    s.text(40, 545, 'One module shown; HP and LP are identical apart from the listed values. TR also turns on M14 (replica load only during a transition). L = 0.35 µm (LMIN) instead of 0.34 µm.', 9.5, color='#555555')
-    open(os.path.join(FIG, 'p2_schematic.svg'), 'w', encoding='utf-8').write(s.svg())
+    s.line((175, 142), (175, 307)); s.text(181, 290, 'SEL' if pr else 'SEL = TR', 9.5, bold=True)
+    s.foot = len(s.e); s.text(40, 545, 'One module shown; HP and LP are identical apart from the listed values. TR also turns on M14 (replica load only during a transition). L = 0.35 µm (LMIN) instead of 0.34 µm.', 9.5, color='#555555')
+    return s
+
+
+def write(part, name):
+    open(os.path.join(FIG, name + '.svg'), 'w', encoding='utf-8').write(part(False).svg())
 
 
 if __name__ == '__main__':
-    part1(); part2(); print('ok')
+    write(part1, 'p1_schematic'); write(part2, 'p2_schematic'); print('ok')

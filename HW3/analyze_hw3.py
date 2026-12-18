@@ -18,6 +18,19 @@ import plotstyle as ps  # noqa: E402
 
 ps.setup()
 plt = ps.plt
+# print-size figures for the two-column report: one column 3.5 in, full width 7.16 in, all text 8 pt
+COL, FULL = 3.5, 7.16
+plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8, 'axes.labelsize': 8, 'xtick.labelsize': 8,
+                     'ytick.labelsize': 8, 'legend.fontsize': 8, 'lines.linewidth': 1.1, 'savefig.dpi': 300,
+                     'legend.handlelength': 1.8, 'legend.borderaxespad': 0.3, 'legend.columnspacing': 1.0})
+
+
+def save(fig, path):
+    fig.tight_layout(pad=0.2)
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
+    plt.close(fig)
+
+
 FIG = os.path.join(HERE, 'figures')
 os.makedirs(FIG, exist_ok=True)
 VINS = [3.3, 2.7, 4.3]          # .alter order in every bench
@@ -93,38 +106,33 @@ te = edges(t, d[:, 3], vin / 2)
 t0 = te[te > 290e-6][0]; t1 = t0 + 5 / (S['ss'][0]['fsw_MHz'] * 1e6)
 m = (t >= t0 - 0.05e-6) & (t <= t1)
 tu = (t[m] - t0) * 1e6
-fig, ax = plt.subplots(3, 1, figsize=(6.4, 5.6), sharex=True)
+fig, ax = plt.subplots(3, 1, figsize=(COL, 3.9), sharex=True)
 ax[0].plot(tu, d[m, 1] * 1e3, **ps.style(0))
 ax[0].axhline(S['ss'][0]['vout'] * 1e3, color=ps.INK2, lw=0.8, ls=':')
 ax[0].set_ylabel('$V_{OUT}$ (mV)')
-ax[0].set_title('Steady state, $V_{IN}$ = 3.3 V, $I_{LOAD}$ = 100 mA: ripple %.2f mV$_{pp}$, mean %.4f V'
-                % (S['ss'][0]['ripple_mV'], S['ss'][0]['vout']), loc='left')
+ax[0].set_title('(a) $V_{OUT}$: ripple %.2f mV$_{pp}$' % S['ss'][0]['ripple_mV'], loc='left')
 ax[1].plot(tu, d[m, 3], **ps.style(0))
 ax[1].set_ylabel('$V_{LX}$ (V)')
-ax[1].set_title('Switching node: $f_{SW}$ = %.3f MHz (period %.0f ns)' %
-                (S['ss'][0]['fsw_MHz'], 1e3 / S['ss'][0]['fsw_MHz']), loc='left')
+ax[1].set_title('(b) $V_{LX}$: $f_{SW}$ = %.3f MHz' % S['ss'][0]['fsw_MHz'], loc='left')
 ax[2].plot(tu, d[m, 2] * 1e3, **ps.style(0))
 ax[2].set_ylabel('$I_L$ (mA)')
 ax[2].set_xlabel('time from a rising edge of $V_{LX}$ ($\\mu$s)')
-ax[2].set_title('Inductor current: %.0f mA$_{pp}$' % (S['ss'][0]['il_pp'] * 1e3), loc='left')
-ps.save(fig, os.path.join(FIG, 'p1_steady_state.png'))
+ax[2].set_title('(c) $I_L$: %.0f mA$_{pp}$' % (S['ss'][0]['il_pp'] * 1e3), loc='left')
+save(fig, os.path.join(FIG, 'p1_steady_state.png'))
 
-# figure: ramp / control voltage (PWM operation)
-fig, ax = plt.subplots(figsize=(6.4, 2.4))
-ax.plot(tu, d[m, 5], label='ramp', **ps.style(0))
-ax.plot(tu, d[m, 4], label='$V_C$ (EA output)', **ps.style(1))
-ax.set_ylabel('V'); ax.set_xlabel('time ($\\mu$s)'); ax.legend(loc='upper right', ncol=2)
-ax.set_title('PWM: ramp 0.145 V ... $V_{BG}$ compared with $V_C$', loc='left')
-ps.save(fig, os.path.join(FIG, 'p1_pwm.png'))
-
-# figure: start-up
-fig, ax = plt.subplots(figsize=(6.4, 2.8))
-for k, (vin, d) in enumerate(zip(VINS, ss)):
-    ax.plot(d[:, 0] * 1e6, d[:, 1], label='$V_{OUT}$, $V_{IN}$ = %.1f V' % vin, lw=1.0, **ps.style(k))
-ax.plot(ss[0][:, 0] * 1e6, 2 * ss[0][:, 6], label='2 $V_{REF}$ (3.3 V)', color=ps.INK2, lw=0.9)
-ax.set_xlabel('time ($\\mu$s)'); ax.set_ylabel('V'); ax.set_xlim(0, 300); ax.legend(loc='lower right')
-ax.set_title('Start-up (VIN ramp 10 $\\mu$s, power-on delay, soft-start reference), 12 $\\Omega$ load', loc='left')
-ps.save(fig, os.path.join(FIG, 'p1_startup.png'))
+# figure: ramp / control voltage (PWM operation) and start-up
+fig, ax = plt.subplots(2, 1, figsize=(COL, 3.6), gridspec_kw=dict(height_ratios=[1, 1.3]))
+ax[0].plot(tu, d[m, 5], label='ramp', **ps.style(0))
+ax[0].plot(tu, d[m, 4], label='$V_C$', **ps.style(1))
+ax[0].set_ylabel('V'); ax[0].set_xlabel('time ($\\mu$s)'); ax[0].set_ylim(0, 1.75)
+ax[0].legend(loc='upper center', ncol=2)
+ax[0].set_title('(a) ramp and EA output, 3.3 V', loc='left')
+for k, (vin, dd) in enumerate(zip(VINS, ss)):
+    ax[1].plot(dd[:, 0] * 1e6, dd[:, 1], label='$V_{OUT}$, %.1f V' % vin, lw=1.0, **ps.style(k))
+ax[1].plot(ss[0][:, 0] * 1e6, 2 * ss[0][:, 6], label='2 $V_{REF}$', color=ps.INK2, lw=0.9)
+ax[1].set_xlabel('time ($\\mu$s)'); ax[1].set_ylabel('V'); ax[1].set_xlim(0, 300); ax[1].legend(loc='lower right')
+ax[1].set_title('(b) start-up from $V_{IN}$ = 0, 12 $\\Omega$ load', loc='left')
+save(fig, os.path.join(FIG, 'p1_pwm_startup.png'))
 
 # ---------------- load transient 100 -> 500 -> 100 mA ----------------
 run = newest('tb_step')
@@ -140,35 +148,37 @@ for vin, d in zip(VINS, st):
                           rec_up_us=recovery(t, v, 250e-6, 400e-6, v500) * 1e6,
                           rec_dn_us=recovery(t, v, 400e-6, 550e-6, v100b) * 1e6))
 
-fig, ax = plt.subplots(3, 1, figsize=(6.4, 6.0), sharex=True)
+fig, ax = plt.subplots(3, 1, figsize=(COL, 3.9), sharex=True, gridspec_kw=dict(height_ratios=[1.6, 1, 0.8]))
 for k, (vin, d) in enumerate(zip(VINS, st)):
     m = d[:, 0] > 220e-6
-    ax[0].plot(d[m, 0] * 1e6, d[m, 1] * 1e3, lw=0.8, label='$V_{IN}$ = %.1f V' % vin, **ps.style(k))
+    ax[0].plot(d[m, 0] * 1e6, d[m, 1] * 1e3, lw=0.6, label='%.1f V' % vin, **ps.style(k))
 d = st[0]; m = d[:, 0] > 220e-6
-ax[1].plot(d[m, 0] * 1e6, d[m, 2] * 1e3, lw=0.8, **ps.style(0))
+ax[1].plot(d[m, 0] * 1e6, d[m, 2] * 1e3, lw=0.6, **ps.style(0))
 ax[2].plot(d[m, 0] * 1e6, (d[m, 3] + 0.1) * 1e3, **ps.style(0))
-ax[0].set_ylabel('$V_{OUT}$ (mV)'); ax[0].legend(loc='lower right', ncol=3)
-ax[0].set_title('Load transient 100 $\\rightarrow$ 500 $\\rightarrow$ 100 mA (100 ns edges)', loc='left')
-ax[1].set_ylabel('$I_L$ (mA)'); ax[1].set_title('Inductor current ($V_{IN}$ = 3.3 V)', loc='left')
+ax[0].set_ylabel('$V_{OUT}$ (mV)'); ax[0].legend(loc='lower right', ncol=3, title='$V_{IN}$', title_fontsize=8)
+ax[0].set_ylim(1172, 1228)
+ax[0].set_title('(a) output voltage', loc='left')
+ax[1].set_ylabel('$I_L$ (mA)'); ax[1].set_title('(b) inductor current, 3.3 V', loc='left')
 ax[2].set_ylabel('$I_{LOAD}$ (mA)'); ax[2].set_xlabel('time ($\\mu$s)')
-ax[2].set_title('Load current', loc='left')
-ps.save(fig, os.path.join(FIG, 'p1_load_step.png'))
+ax[2].set_title('(c) load current', loc='left')
+save(fig, os.path.join(FIG, 'p1_load_step.png'))
 
-fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.8), sharey=False)
+fig, ax = plt.subplots(2, 1, figsize=(COL, 3.7))
 for j, (ts, key) in enumerate(((250e-6, 'up'), (400e-6, 'dn'))):
     for k, (vin, d) in enumerate(zip(VINS, st)):
         m = (d[:, 0] > ts - 5e-6) & (d[:, 0] < ts + 60e-6)
-        ax[j].plot((d[m, 0] - ts) * 1e6, d[m, 1] * 1e3, lw=0.8, label='%.1f V' % vin, **ps.style(k))
+        ax[j].plot((d[m, 0] - ts) * 1e6, d[m, 1] * 1e3, lw=0.7, label='%.1f V' % vin, **ps.style(k))
     d = st[0]
     vf = d[(d[:, 0] > ts + 130e-6) & (d[:, 0] < ts + 150e-6), 1].mean() * 1e3
     ax[j].axhspan(vf - BAND * 1e3, vf + BAND * 1e3, color=ps.GRID, alpha=0.7, lw=0)
     r = S['step'][0]['rec_up_us' if key == 'up' else 'rec_dn_us']
     ax[j].axvline(r, color=ps.INK2, lw=0.8, ls=':')
-    ax[j].set_xlabel('time after the load edge ($\\mu$s)')
-    ax[j].set_title(('100$\\rightarrow$500 mA' if key == 'up' else '500$\\rightarrow$100 mA') +
-                    ': recovery %.1f $\\mu$s (3.3 V)' % r, loc='left')
-ax[0].set_ylabel('$V_{OUT}$ (mV)'); ax[1].legend(loc='upper right', title='$V_{IN}$')
-ps.save(fig, os.path.join(FIG, 'p1_load_step_zoom.png'))
+    ax[j].set_ylabel('$V_{OUT}$ (mV)')
+    ax[j].set_title(('(a) 100$\\rightarrow$500 mA' if key == 'up' else '(b) 500$\\rightarrow$100 mA') +
+                    ': recovery %.1f $\\mu$s at 3.3 V' % r, loc='left')
+ax[1].set_xlabel('time after the load edge ($\\mu$s)')
+ax[0].legend(loc='lower right', ncol=3, title='$V_{IN}$', title_fontsize=8)
+save(fig, os.path.join(FIG, 'p1_load_step_zoom.png'))
 
 # ---------------- load regulation (staircase) and efficiency vs load ----------------
 run = newest('tb_loadreg')
@@ -212,40 +222,40 @@ if fr:
                                  sub_window_spread_uV=spread * 1e6,
                                  resolution_mV_per_A=spread / (io[-1] - io[0]) * 1e3,
                                  tail_25us_uV=[(x - vo[0]) * 1e6 for x in tail])
-fig = plt.figure(figsize=(6.8, 4.2))
-gs = fig.add_gridspec(3, 2, height_ratios=[2.2, 1, 0.55], width_ratios=[1.15, 1])
-a0 = fig.add_subplot(gs[0, 0]); a1 = fig.add_subplot(gs[1, 0], sharex=a0); a2 = fig.add_subplot(gs[0:2, 1])
-a3 = fig.add_subplot(gs[2, :]); a3.axis('off')
+fig = plt.figure(figsize=(COL, 4.3))
+gs = fig.add_gridspec(2, 1, height_ratios=[2.2, 2.0], hspace=0.42, left=0.17, right=0.98, top=0.95, bottom=0.09)
+gt = gs[0].subgridspec(2, 1, height_ratios=[1.5, 0.7], hspace=0.08)
+a0 = fig.add_subplot(gt[0]); a1 = fig.add_subplot(gt[1], sharex=a0); a2 = fig.add_subplot(gs[1])
 d = lr[0]; t = d[:, 0]; m = t > 200e-6
-a0.plot(t[m] * 1e6, d[m, 1] * 1e3, lw=0.5, color=ps.C[0])
+a0.plot(t[m] * 1e6, d[m, 1] * 1e3, lw=0.4, color=ps.C[0])
 for (a, b), r in zip(steps, S['loadreg'][0]['points']):
     a0.plot([a * 1e6, b * 1e6], [r['vout'] * 1e3] * 2, color=ps.INK, lw=1.6)
-a0.set_ylim(1185, 1212); a0.set_ylabel('$V_{OUT}$ (mV)'); plt.setp(a0.get_xticklabels(), visible=False)
-a0.set_title('Staircase, 3.3 V (black: averages)', loc='left')
+a0.set_ylim(1188, 1204); a0.set_ylabel('$V_{OUT}$ (mV)'); plt.setp(a0.get_xticklabels(), visible=False)
+a0.set_title('(a) staircase at 3.3 V (black: cycle averages)', loc='left')
 a1.plot(t[m] * 1e6, (d[m, 5] + d[m, 6]) * 1e3, color=ps.C[0])
-a1.set_ylabel('$I_{LOAD}$ (mA)'); a1.set_xlabel('time ($\\mu$s)')
+a1.set_ylabel('$I_{LOAD}$\n(mA)'); a1.set_xlabel('time ($\\mu$s)')
 for k, r in enumerate(S['loadreg']):
     io = [p['iout'] * 1e3 for p in r['points']]
     dv = [(p['vout'] - r['points'][0]['vout']) * 1e6 for p in r['points']]
-    a2.plot(io, dv, marker='o', ms=4, label='staircase %.1f V: %.3f mV/A' % (r['vin'], r['fit_mV_per_A']), **ps.style(k))
+    a2.plot(io, dv, marker='o', ms=3.5, label='staircase %.1f V' % r['vin'], **ps.style(k))
 if S.get('loadreg_fine'):
     r = S['loadreg_fine']
     a2.errorbar([p['iout'] * 1e3 for p in r['points']], [(p['vout'] - r['points'][0]['vout']) * 1e6 for p in r['points']],
-                yerr=r['sub_window_spread_uV'] / 2, marker='s', ms=5, color=ps.INK, lw=1.2, capsize=3,
-                label='3.3 V settled (100-200 $\\mu$s): %.3f mV/A' % r['endpoint_mV_per_A'])
-a2.axline((100, 0), slope=-0.05e-3 * 1e6 / 1e3, color=ps.INK2, lw=0.8, ls=':', label='spec slope 0.05 mV/A')
-a2.set_xlabel('$I_{LOAD}$ (mA)'); a2.set_ylabel('$\\Delta V_{OUT}$ ($\\mu$V)')
-a3.legend(*a2.get_legend_handles_labels(), loc='center', fontsize=6.5, ncol=3); a2.set_title('Load regulation', loc='left')
-ps.save(fig, os.path.join(FIG, 'p1_load_regulation.png'))
+                yerr=r['sub_window_spread_uV'] / 2, marker='s', ms=4, color=ps.INK, lw=1.2, capsize=3,
+                label='settled, 3.3 V')
+a2.axline((100, 0), slope=-0.05e-3 * 1e6 / 1e3, color=ps.INK2, lw=0.8, ls=':', label='0.05 mV/A')
+a2.set_xlabel('$I_{LOAD}$ (mA)'); a2.set_ylabel('$\\Delta V_{OUT}$ ($\\mu$V)'); a2.set_ylim(-60, 9)
+a2.legend(loc='lower left', ncol=2)
+a2.set_title('(b) $\\Delta V_{OUT}$ versus load', loc='left')
+fig.savefig(os.path.join(FIG, 'p1_load_regulation.png'), bbox_inches='tight', pad_inches=0.02); plt.close(fig)  # fixed layout: tight_layout would give both row gaps the same size
 
-fig, ax = plt.subplots(figsize=(4.6, 2.8))
+fig, ax = plt.subplots(figsize=(COL, 2.3))
 for k, r in enumerate(S['loadreg']):
-    ax.plot([p['iout'] * 1e3 for p in r['points']], [p['eff'] * 100 for p in r['points']], marker='o', ms=4,
+    ax.plot([p['iout'] * 1e3 for p in r['points']], [p['eff'] * 100 for p in r['points']], marker='o', ms=3.5,
             label='$V_{IN}$ = %.1f V' % r['vin'], **ps.style(k))
 ax.axhline(90, color=ps.INK2, lw=0.8, ls=':')
 ax.set_xlabel('$I_{LOAD}$ (mA)'); ax.set_ylabel('efficiency (%)'); ax.legend(loc='lower left')
-ax.set_title('Efficiency incl. controller current', loc='left')
-ps.save(fig, os.path.join(FIG, 'p1_efficiency.png'))
+save(fig, os.path.join(FIG, 'p1_efficiency.png'))
 
 # ---------------- summary + spec table ----------------
 nom = S['ss'][0]

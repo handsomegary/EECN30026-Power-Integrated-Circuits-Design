@@ -16,6 +16,19 @@ import plotstyle as ps  # noqa: E402
 
 ps.setup()
 plt = ps.plt
+# print-size figures for the two-column report: one column 3.5 in, full width 7.16 in, all text 8 pt
+COL, FULL = 3.5, 7.16
+plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8, 'axes.labelsize': 8, 'xtick.labelsize': 8,
+                     'ytick.labelsize': 8, 'legend.fontsize': 8, 'lines.linewidth': 1.1, 'savefig.dpi': 300,
+                     'legend.handlelength': 1.8, 'legend.borderaxespad': 0.3, 'legend.columnspacing': 1.0})
+
+
+def save(fig, path):
+    fig.tight_layout(pad=0.2)
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
+    plt.close(fig)
+
+
 FIG = os.path.join(HERE, 'figures')
 VAR = [('c3', 'Conventional, Type III'), ('e3', 'EPP, Type III'), ('c1', 'Conventional, Type I'), ('e1', 'EPP, Type I')]
 T0 = {'c3': 400e-6, 'e3': 400e-6, 'c1': 800e-6, 'e1': 800e-6}   # first event of each bench (gen_part2_tb.py)
@@ -89,50 +102,53 @@ json.dump(S, open(os.path.join(HERE, 'p2_summary.json'), 'w'), indent=1, default
 
 # ---------------- figures ----------------
 ROWS = (('Type III', ('c3', 'e3')), ('Type I', ('c1', 'e1')))
+SHORT = {'c3': 'conventional', 'e3': 'EPP', 'c1': 'conventional', 'e1': 'EPP'}
 if TR:
-    fig, ax = plt.subplots(4, 2, figsize=(6.8, 8.4), sharex='col',
-                           gridspec_kw=dict(height_ratios=[1.3, 1, 1.3, 1]))
+    fig, ax = plt.subplots(2, 4, figsize=(FULL, 3.7), sharex=True, gridspec_kw=dict(height_ratios=[1.3, 1]))
+    lab = iter('abcdefgh')
     for r, (tname, vs) in enumerate(ROWS):
         for v in vs:
             if v not in TR:
                 continue
-            k = [x[0] for x in VAR].index(v); name = dict(VAR)[v]; d = TR[v]
+            k = [x[0] for x in VAR].index(v); d = TR[v]
             for j, ts in enumerate((T0[v], T0[v] + 400e-6)):
+                c = 2 * r + j
                 tt, vo = cavg(d[:, 0], d[:, 1], ts - 20e-6, ts + 380e-6)
                 _, vc = cavg(d[:, 0], d[:, 3], ts - 20e-6, ts + 380e-6)
                 _, vr = cavg(d[:, 0], d[:, 2], ts - 20e-6, ts + 380e-6)
-                ax[2 * r, j].plot((tt - ts) * 1e6, vo, lw=1.2, label=name, **ps.style(k))
-                ax[2 * r + 1, j].plot((tt - ts) * 1e6, vc, lw=1.2, **ps.style(k))
+                ax[0, c].plot((tt - ts) * 1e6, vo, lw=1.1, label=SHORT[v], **ps.style(k))
+                ax[1, c].plot((tt - ts) * 1e6, vc, lw=1.1, **ps.style(k))
                 if v == vs[0]:
-                    ax[2 * r, j].plot((tt - ts) * 1e6, 3 * vr, color=ps.INK2, lw=0.8, ls=':', label='3 $V_{REF}$')
-        ax[2 * r, 0].set_ylabel('$V_{OUT}$ (V)'); ax[2 * r + 1, 0].set_ylabel('$V_C$ / $V_{a1}$ (V)')
-        ax[2 * r, 0].set_title('%s: $V_{REF}$ step up (1.2 $\\rightarrow$ 1.6 V)' % tname, loc='left')
-        ax[2 * r, 1].set_title('%s: step down (1.6 $\\rightarrow$ 1.2 V)' % tname, loc='left')
-        ax[2 * r + 1, 0].set_title('EA output', loc='left'); ax[2 * r + 1, 1].set_title('EA output', loc='left')
-        ax[2 * r, 1].legend(loc='upper right', fontsize=7)
-    for j in range(2):
-        ax[3, j].set_xlabel('time after the $V_{REF}$ step ($\\mu$s)')
-    ps.save(fig, os.path.join(FIG, 'p2_tracking.png'))
+                    ax[0, c].plot((tt - ts) * 1e6, 3 * vr, color=ps.INK2, lw=0.8, ls=':', label='3 $V_{REF}$')
+        for j, dirn in enumerate(('up', 'down')):
+            ax[0, 2 * r + j].set_title('(%s) %s, step %s' % (next(lab), tname, dirn), loc='left')
+        ax[0, 2 * r + 1].legend(loc='upper right', handlelength=1.6)
+    for c in range(4):
+        ax[1, c].set_title('(%s) EA output' % 'efgh'[c], loc='left')
+        ax[1, c].set_xlabel('time ($\\mu$s)')
+    ax[0, 0].set_ylabel('$V_{OUT}$ (V)'); ax[1, 0].set_ylabel('$V_C$ or $V_{a1}$ (V)')
+    save(fig, os.path.join(FIG, 'p2_tracking.png'))
 if LD:
-    fig, ax = plt.subplots(2, 3, figsize=(7.0, 5.2))
+    fig, ax = plt.subplots(2, 3, figsize=(FULL, 3.9))
+    lab = iter('abcdef')
     for r, (tname, vs) in enumerate(ROWS):
         for v in vs:
             if v not in LD:
                 continue
-            k = [x[0] for x in VAR].index(v); name = dict(VAR)[v]; d = LD[v]
+            k = [x[0] for x in VAR].index(v); d = LD[v]
             for j, (ts, w) in enumerate(((T0[v], 240e-6), (T0[v] + 250e-6, 240e-6), (T0[v] + 500e-6, 290e-6))):
                 m = (d[:, 0] > ts - 10e-6) & (d[:, 0] < ts + w)
                 c = ps.style(k).get('color')
                 ax[r, j].plot((d[m, 0] - ts) * 1e6, d[m, 1] * 1e3, lw=0.4, alpha=0.25, color=c)
                 tt, vo = cavg(d[:, 0], d[:, 1], ts - 10e-6, ts + w)
-                ax[r, j].plot((tt - ts) * 1e6, vo * 1e3, lw=1.2, label=name, **ps.style(k))
-        ax[r, 0].set_title('%s: 100$\\rightarrow$500 mA' % tname, loc='left')
-        ax[r, 1].set_title('500$\\rightarrow$100 mA', loc='left')
-        ax[r, 2].set_title('$V_{IN}$ 3.3$\\rightarrow$4.3 V', loc='left')
-        ax[r, 0].set_ylabel('$V_{OUT}$ (mV)'); ax[r, 2].legend(loc='upper right', fontsize=6.5)
+                ax[r, j].plot((tt - ts) * 1e6, vo * 1e3, lw=1.1, label=SHORT[v], **ps.style(k))
+        ax[r, 0].set_title('(%s) %s: 100$\\rightarrow$500 mA' % (next(lab), tname), loc='left')
+        ax[r, 1].set_title('(%s) %s: 500$\\rightarrow$100 mA' % (next(lab), tname), loc='left')
+        ax[r, 2].set_title('(%s) %s: $V_{IN}$ 3.3$\\rightarrow$4.3 V' % (next(lab), tname), loc='left')
+        ax[r, 0].set_ylabel('$V_{OUT}$ (mV)'); ax[r, 2].legend(loc='upper right')
     for a in ax[1]:
         a.set_xlabel('time after the step ($\\mu$s)')
-    ps.save(fig, os.path.join(FIG, 'p2_load_line.png'))
+    save(fig, os.path.join(FIG, 'p2_load_line.png'))
 
 # ---------------- table ----------------
 with open(os.path.join(HERE, 'report', 'p2_table.tex'), 'w', newline='\n') as f:

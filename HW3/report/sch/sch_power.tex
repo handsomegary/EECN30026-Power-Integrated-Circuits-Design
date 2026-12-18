@@ -1,0 +1,25 @@
+% Part I power stage and Type III compensation, netlists ../buck.inc (on chip) and ../tb_ss.sp (L, DCR, C, ESR, load)
+\begin{piccircuit}[font=\footnotesize]
+% ---- power stage
+\draw (2.0,4.0) node[above right]{VIN} -- (3.6,4.0);
+\draw (0.3,0.3) -- (8.0,0.3); \draw (4.2,0.3) node[picgnd]{};
+\draw (0.0,1.4) rectangle (1.75,3.8); \node[align=center] at (0.875,2.6){dead\\[-1pt]time +\\[-1pt]tapered\\[-1pt]drivers};
+\draw[-{Latex[length=1.6mm]}] (-0.5,2.6) node[above right]{qe} -- (0.0,2.6);
+\picP{MP}{(3.0,3.4)} \draw (MP.S)--(3.0,4.0); \draw (1.75,3.4) -- node[above]{gp} (MP.G);
+\picN{MN}{(3.0,1.8)} \draw (MN.S)--(3.0,0.3); \draw (1.75,1.8) -- node[above]{gn} (MN.G);
+\draw (MP.D)--(MN.D); \node[right] at (3.25,3.55){MP}; \node[right] at (3.25,1.65){MN};
+\draw (3.0,2.6) node[circ]{} node[below left]{lx} to[L,l=$L$] (4.6,2.6) to[R,l=$R_{DCR}$] (6.3,2.6) -- (7.6,2.6) node[circ]{} node[above=2pt]{VOUT};
+\draw (6.3,2.6) node[circ]{} to[R,l_=$R_{ESR}$] (6.3,1.5) to[C,l_=$C$] (6.3,0.3);
+\draw (7.6,2.6) to[R,l=$R_L$] (7.6,0.3);
+% ---- error amplifier and Type III network
+\draw (4.0,-2.600) node[op amp,scale=.7](EA){};
+\draw (0.4,-2.375) node[left]{VOUT} -- (0.6,-2.375) to[R,l_=$R_{f1}$] (2.6,-2.375) node[circ]{} -- (EA.-);
+\draw (0.6,-2.375) node[circ]{} -- (0.6,-1.600) to[R,l=$R_3$] (1.6,-1.600) to[C,l=$C_3$] (2.6,-1.600) -- (2.6,-2.375);
+\draw (2.6,-2.375) to[R,l_=$R_{f2}$] (2.6,-3.850) node[picgnd]{};
+\node[above right] at (2.62,-2.375){vfb};
+\draw (EA.+) -- (3.25,-2.825) -- (3.25,-3.250) node[below]{VREF};
+\draw (3.15,-2.375) node[circ]{} -- (3.15,-0.800) to[R,l=$R_2$] (4.1,-0.800) to[C,l=$C_1$] (5.1,-0.800) -- (5.1,-2.600);
+\draw (3.15,-1.600) node[circ]{} to[C,l=$C_2$] (5.1,-1.600) node[circ]{};
+\draw (EA.out) -- (5.1,-2.600) node[circ]{} -- (5.5,-2.600) node[right]{vc};
+\node at (4.0,-3.150){EA};
+\end{piccircuit}

@@ -1,0 +1,49 @@
+% Part II EPP modulator, netlist ../part2.inc (subckt mode). Nets with the same name are connected.
+\begin{piccircuit}[font=\footnotesize]
+% ================= ramp generator: VH = VL + VIN/3, CT between ramp and VL =================
+\draw (-0.2,5.0) node[above right]{VIN} -- (6.9,5.0);
+\draw (-0.2,0.0) -- (6.9,0.0); \draw (3.3,0.0) node[picgnd]{};
+\draw (0.3,5.0) to[R,l_=$R_{d1}$] (0.3,3.4) -- (0.3,2.393) node[circ]{} node[left]{vb3} to[R,l_=$R_{d2}$] (0.3,0.6) -- (0.3,0.0);
+\draw (1.3,2.2) node[op amp,noinv input up,scale=.6](A1){}; \node at (1.3,2.72){A1};
+\draw (0.3,2.393) -- (A1.+);
+\picN{MV1}{(2.6,2.2)} \draw (A1.out) -- (MV1.G);
+\draw (MV1.S) -- (2.6,1.7) node[circ]{} node[right]{s1} to[R,l=$R_1$] (2.6,0.0);
+\draw (2.6,1.7) -- (0.65,1.7) |- (A1.-);
+\picP[xscale=-1]{MPD}{(2.6,4.615)} \picP{MPR}{(4.0,4.615)}
+\draw (MPD.S)--(2.6,5.0); \draw (MPR.S)--(4.0,5.0); \draw (MPD.G)--(MPR.G);
+\draw (MV1.D) -- (MPD.D); \draw (3.3,4.615) node[circ]{} |- (2.6,3.9) node[circ]{} node[left]{d1};
+\draw (MPR.D) -- (4.0,3.0) node[circ]{} node[left]{ramp} -- (4.8,3.0);
+\draw (4.0,3.0) to[C,l_=$C_T$] (4.0,1.8) node[circ]{};
+\picN[xscale=-1]{MRST}{(4.8,2.4)} \draw (MRST.D)--(4.8,3.0); \draw (MRST.S)--(4.8,1.8);
+\draw (MRST.G)--++(0.1,0) node[right]{rst};
+\picP{MPH}{(6.2,4.615)} \draw (MPH.S)--(6.2,5.0); \draw (MPH.G)--++(-0.1,0) node[left]{d1};
+\draw (MPH.D) -- (6.2,3.6) node[circ]{} node[right]{vh} to[R,l=$R_1$] (6.2,1.8);
+\draw (4.0,1.8) -- (6.6,1.8) node[right]{vl};
+\draw (4.75,0.8) node[op amp,scale=.6](BL){};
+\draw (BL.out) -- (5.5,0.8) -- (5.5,1.8) node[circ]{};
+\draw (BL.-) -- (4.15,0.993) -- (4.15,1.8) node[circ]{};
+\draw (BL.+) -- ++(-0.12,0) node[left]{vlt};
+\draw (6.2,1.8) node[circ]{} -- (6.2,1.8); \draw (6.45,1.8) node[circ]{} to[C,l=$C_{vl}$] (6.45,0.0);
+\node[left] at (2.35,2.5){MV1}; \node[left] at (2.35,4.45){MPD}; \node[right] at (4.25,4.4){MPR};
+\node[right] at (6.45,4.4){MPH}; \node[right] at (5.0,2.08){MRST}; 
+% ================= adder: Va = VREF + Va1, PWM comparator =================
+\draw (-0.2,-0.8) node[above right]{VIN} -- (6.9,-0.8);
+\draw (-0.2,-5.0) -- (6.9,-5.0); \draw (3.3,-5.0) node[picgnd]{};
+\draw (1.3,-3.0) node[op amp,noinv input up,scale=.6](A2){}; \node at (1.3,-2.48){A2};
+\draw (A2.+) -- ++(-0.15,0) node[left]{vc (Va1)};
+\picN{MV2}{(2.6,-3.0)} \draw (A2.out) -- (MV2.G);
+\draw (MV2.S) -- (2.6,-3.5) node[circ]{} node[right]{s2} to[R,l=$R_A$] (2.6,-5.0);
+\draw (2.6,-3.5) -- (0.65,-3.5) |- (A2.-);
+\picP[xscale=-1]{MPA}{(2.6,-1.185)} \picP{MPB}{(4.0,-1.185)}
+\draw (MPA.S)--(2.6,-0.8); \draw (MPB.S)--(4.0,-0.8); \draw (MPA.G)--(MPB.G);
+\draw (MV2.D) -- (MPA.D); \draw (3.3,-1.185) node[circ]{} |- (2.6,-1.9) node[circ]{} node[left]{d2};
+\draw (MPB.D) -- (4.0,-2.2) node[circ]{} node[left]{va} to[R,l_=$R_A$] (4.0,-3.41) node[circ]{} node[left]{vrb};
+\draw (5.3,-3.6) node[op amp,scale=.6](BR){};
+\draw (4.0,-3.41) -- (BR.-); \draw (BR.+) -- ++(-0.12,0) node[left]{VREF};
+\draw (BR.out) -- (5.95,-3.6) -- (5.95,-2.9) -- (4.55,-2.9) -- (4.55,-3.41) node[circ]{};
+\draw (6.0,-2.0) node[op amp,scale=.6](PC){}; \node at (6.0,-1.42){PWM comp.};
+\draw (4.0,-2.2) -- (4.0,-1.807) -- (PC.-); \draw (PC.+) -- ++(-0.12,0) node[left]{ramp};
+\draw (PC.out) -- ++(0.15,0) node[right]{pcmp};
+\node[left] at (2.35,-2.7){MV2}; \node[left] at (2.35,-1.35){MPA}; \node[right] at (4.25,-1.4){MPB};
+
+\end{piccircuit}

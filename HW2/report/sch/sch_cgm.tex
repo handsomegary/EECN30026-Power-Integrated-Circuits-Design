@@ -1,0 +1,27 @@
+% (a) constant-gm bias, netlist ../cgm.inc
+\begin{piccircuit}[font=\footnotesize]
+\draw (0.4,3.0) node[left]{VDD} -- (6.5,3.0);
+\draw (0.4,-1.3) -- (6.5,-1.3); \draw (2.5,-1.3) node[picgnd]{};
+% core: P1 (diode) / N1 (x4) with R_S, P2 / N2 (diode)
+\picP[xscale=-1]{P1}{(1.5,2.4)} \picP{P2}{(3.5,2.4)}
+\draw (P1.S)--(1.5,3.0); \draw (P2.S)--(3.5,3.0); \draw (P1.G)--(P2.G);
+\draw (2.4,2.4) node[circ]{} |- (1.5,1.8) node[circ]{} node[left=2pt]{pg};
+\picN[xscale=-1]{N1}{(1.5,1.2)} \picN{N2}{(3.5,1.2)}
+\draw (P1.D)--(N1.D); \draw (P2.D)--(N2.D); \draw (N1.G)--(N2.G);
+\draw (2.6,1.2) node[circ]{} |- (3.5,1.8) node[circ]{} node[right=2pt]{ng};
+\draw (N1.S) node[circ]{} node[left=2pt]{s1} to[R,l_=$R_S$] (1.5,-1.3);
+\draw (N2.S)--(3.5,-1.3);
+\node[left] at (1.25,2.4){P1}; \node[right] at (3.75,2.4){P2};
+\node[left] at (1.25,1.2){N1 ($\times$4)}; \node[right] at (3.75,1.2){N2};
+% start-up: Msa1-4 (gates at vss), Mdet, Msu
+\foreach \k/\y in {1/2.615,2/1.845,3/1.075,4/0.305}{\picP[xscale=-1]{S\k}{(5.7,\y)} \draw (S\k.G)--(6.5,\y);}
+\draw (S1.S)--(5.7,3.0); \draw (6.5,2.615)--(6.5,-1.3);
+\node[right,align=left] at (6.6,1.5){Msa1\\[-1pt]--Msa4};
+\picN{MD}{(5.7,-0.6)} \draw (MD.S)--(5.7,-1.3);
+\draw (5.7,-0.15) node[circ]{} node[right=2pt]{su};
+\draw (MD.G)--++(-0.15,0) node[left]{ng}; \node[right] at (5.95,-0.6){Mdet};
+\picN[xscale=-1]{MU}{(4.55,0.9)}
+\draw (5.7,-0.15)--(5.25,-0.15)--(5.25,0.9)--(MU.G);
+\draw (MU.D)--++(0,0.2) node[above]{pg}; \draw (MU.S)--++(0,-0.2) node[below]{ng};
+\node[left] at (4.4,0.6){Msu};
+\end{piccircuit}

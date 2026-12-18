@@ -1,0 +1,574 @@
+\documentclass[journal]{IEEEtran}
+% HW1 report, IEEE Transactions two-column format.
+% Build: python ../tools/build_tex.py   (pdflatex twice, then PDF metadata clean-up)
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{stfloats}
+\usepackage{placeins}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+% float placement: allow fuller float areas so figures stay near their first citation
+\renewcommand{\topfraction}{0.92}\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.75}
+\renewcommand{\dbltopfraction}{0.92}\renewcommand{\dblfloatpagefraction}{0.75}
+\setcounter{topnumber}{4}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{6}\setcounter{dbltopnumber}{2}
+\usepackage{multirow}
+\usepackage{url}
+\input{../../tools/circuit_style.tex}
+\usepackage[colorlinks=false,hidelinks,pdfborder={0 0 0},pdfauthor={anonymous},pdfcreator={anonymous},pdfproducer={anonymous},
+  pdftitle={HW1: Conventional LDO and HP/LP Dual-Mode LDO},pdfsubject={},pdfkeywords={}]{hyperref}
+\pdfsuppressptexinfo=-1
+\pdfinfoomitdate=1
+\pdftrailerid{}
+\graphicspath{{../figs/}}
+\relpenalty=10000 \binoppenalty=10000 % no line breaks inside short inline formulas such as $\le150$
+
+% ---- notation
+\newcommand{\sub}[2]{\ensuremath{#1_{\mathrm{#2}}}}
+\newcommand{\vin}{\sub{V}{IN}}
+\newcommand{\vout}{\sub{V}{OUT}}
+\newcommand{\vref}{\sub{V}{REF}}
+\newcommand{\cout}{\sub{C}{OUT}}
+\newcommand{\resr}{\sub{R}{ESR}}
+\newcommand{\cm}{\sub{C}{M}}
+\newcommand{\iload}{\sub{I}{LOAD}}
+\newcommand{\iq}{\sub{I}{Q}}
+\newcommand{\ibias}{\sub{I}{BIAS}}
+\newcommand{\cc}{\sub{C}{C}}
+\newcommand{\rc}{\sub{R}{C}}
+\newcommand{\vrep}{\sub{V}{rep}}
+\newcommand{\mrep}{\sub{M}{rep}}
+\newcommand{\tr}{\sub{T}{R}}
+\newcommand{\ua}{\,\textmu A}
+\newcommand{\um}{\,\textmu m}
+\newcommand{\us}{\,\textmu s}
+\newcommand{\uF}{\,\textmu F}
+\newcommand{\ohm}{\,\ensuremath{\Omega}}
+\newcommand{\kohm}{\,k\ensuremath{\Omega}}
+\newcommand{\mohm}{\,m\ensuremath{\Omega}}
+\newcommand{\Mohm}{\,M\ensuremath{\Omega}}
+\newcommand{\dg}{\ensuremath{^\circ}}
+\newcommand{\ra}{\ensuremath{\rightarrow}}
+\newcommand{\x}{\ensuremath{\times}}
+\newcommand{\lstb}{\texttt{.LSTB}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\ok}{pass}
+
+\begin{document}
+
+\title{A Conventional Output-Dominant-Pole LDO and an HP/LP Dual-Mode LDO with Replica Pre-Biasing in a 0.18-\textmu m CMOS Process}
+
+\author{\textless NAME\textgreater, \textless STUDENT\_ID\textgreater}
+
+\markboth{Power IC Design, Homework 1, 2025}%
+{Power IC Design, Homework 1, 2025}
+
+\maketitle
+
+\begin{abstract}
+This report designs and simulates two low-dropout regulators (LDOs) with the 3.3-V devices of a 0.18-\textmu m CMOS process (TT, 25\textdegree C). Part I is a conventional 3.0-V LDO whose dominant pole is at the output: a 20-mm PMOS pass device driven by a 400-\textmu A source-follower buffer, with a 2-pF Miller capacitor. It meets every specification: dropout 95.4~mV at 200~mA, line regulation 2.79~mV/V and load regulation 94.5~mV/A at 200~mA, and a phase margin of at least 52\dg{} for every load from 1 to 300~mA and every ESR from 0 to 5\ohm{} with a 4.7-\textmu F output capacitor. A 1\ra200~mA step with 1-\textmu s edges causes an 18.8-mV drop with a 1.21-\textmu s recovery; the quiescent current is 618\ua. Part II implements an HP/LP dual-mode LDO in which a power-FET replica pre-biases the incoming module's gate. Each module keeps a phase margin of at least 54\dg{} over its own load range, and the replica reduces the hand-over dip at 1~mA from 569~mV (no replica) to 4.1~mV.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Low-dropout regulator (LDO), frequency compensation, Miller capacitor, equivalent series resistance (ESR), dual-mode LDO, replica biasing, power management.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction and Specifications}
+
+\IEEEPARstart{T}{his} homework~\cite{hw} has two parts. Part I is the design of a conventional LDO whose dominant pole is at the output ($P_{\mathrm{dom}}$ at \vout). Part II asks for an explanation and simulation of an HP/LP dual-mode LDO that uses a power-FET replica, a feedback multiplexer and transition logic to hand the load over between a high-power (HP) and a low-power (LP) regulator.
+
+All circuits use the 3.3-V devices N\_33 and P\_33 of the CIC 0.18-\textmu m CMOS model~\cite{cic} at the TT corner and 25\textdegree C, and were simulated with HSPICE S-2021.09 in batch mode~\cite{hspice}. The reference voltage $\vref=1.2$~V and the 1-\textmu A reference current are ideal sources, as the assignment allows. Table~\ref{tab:spec} lists the Part I specifications.
+
+
+
+\subsection{Measurement Definitions}
+The loop gain $T$ is measured with the HSPICE \lstb{} loop-stability analysis~\cite{hspice}: a 0-V probe source is inserted between the divider tap and the error-amplifier (EA) input. The phase is referenced so that $\angle T(0)=180\dg$, and the phase margin is the phase at the unity-gain frequency $f_u$:
+\begin{equation}
+\mathrm{PM}=\angle T(j2\pi f_u),\qquad |T(j2\pi f_u)|=1 .
+\label{eq:pm}
+\end{equation}
+If there were several 0-dB crossings the lowest PM would be used; every case in this report has a single crossing. The lecture method (L~=~1~GH from the divider tap, C~=~1~GF to an AC source, \file{tb\_ac\_slide.sp}) gives the same 1-mA result (91.4\dg) and 99.8\dg{} at 200~mA. It was replaced because the L/C break gave isolated numerical spikes in the Part II light-load cases.
+
+\begin{table}[!tbp]
+\caption{Part I Specifications~\cite{hw}}
+\label{tab:spec}
+\centering
+\begin{tabularx}{\columnwidth}{@{}l L@{}}
+\hline
+Parameter & Specification\\
+\hline
+Input voltage \vin & 2.7--4.3~V\\
+Output voltage \vout & 3~V\\
+Dropout voltage at 200~mA & $\le 200$~mV\\
+Maximum load current & 300~mA\\
+Line regulation & $\le 20$~mV/V\\
+Load regulation & $\le 150$~mV/A\\
+Output capacitor \cout{} / ESR \resr & 0--4.7\uF{} / 0--5\ohm\\
+Miller capacitor \cm & 0--10~pF\\
+Load step & 1\ra300\ra1~mA, 1\us{} edges\\
+Gate-drive option & VCCS, buffer or slew-rate enhancement\\
+\hline
+\end{tabularx}
+\end{table}
+
+Line regulation, load regulation and dropout are
+\begin{gather}
+\mathrm{LNR}=\frac{\Delta\vout}{\Delta\vin},\qquad \mathrm{LDR}=\frac{\Delta\vout}{\Delta\iload},\label{eq:reg}\\
+V_{\mathrm{DO}}=\vin-\vout\ \ \text{at}\ \ \vout=\vout(4.3\,\mathrm{V})-30\,\mathrm{mV}.\label{eq:vdo}
+\end{gather}
+The recovery time \tr{} is the time from the start of a load edge until \vout{} stays within $\pm1$~mV of its new steady value. Drop and rise are measured from the steady level before the step.
+
+% =====================================================================
+\section{Circuit Design and Hand Analysis}
+
+\subsection{Part I: Conventional LDO}
+
+\begin{figure*}[!t]
+\centering
+\input{fig_p1_schematic.tex}
+\caption{Part I LDO schematic, drawn from the simulated netlist (\file{ldo\_core.inc}). MPS is the pass device. Device sizes are given in Table~\ref{tab:dev} (W/L in \textmu m, \x$m$ = parallel fingers); \vref~=~1.2~V and $I_{\mathrm{B}}=1$\ua{} are ideal sources; $\cm=2$~pF, \cout~=~4.7\uF{} and \resr~=~0.1\ohm{} (nominal). Nodes with the same label ($V_{\mathrm{BN}}$, $V_{\mathrm{BP}}$, $V_{\mathrm{FB}}$) are connected. Bulk terminals are not drawn: NMOS bulks are at ground, PMOS bulks at \vin, except MB, whose bulk is tied to its source.}
+\label{fig:p1sch}
+\end{figure*}
+
+The regulator (Fig.~\ref{fig:p1sch}) is a conventional PMOS-pass LDO whose dominant pole is at the output ($\cout=4.7$\uF). Of the three allowed gate-drive options (VCCS, buffer, slew-rate enhancement), a \emph{buffer} is used: a PMOS source follower (MB, biased by MPB at 400\ua) drives the 20-mm-wide pass gate. The buffer isolates the large pass-gate capacitance $C_G\approx30$~pF from the high-impedance EA output. Without it the gate pole is set by the EA output resistance $R_{\mathrm{EA}}$; with it, by the follower transconductance:
+\begin{equation}
+f_{p,G}\approx\frac{1}{2\pi R_{\mathrm{EA}}C_G}\ \ \longrightarrow\ \ f_{p,G}\approx\frac{g_{m,\mathrm{MB}}}{2\pi C_G},
+\label{eq:pg}
+\end{equation}
+which moves the gate pole from the tens-of-kHz range to several MHz, well above the loop crossover. The EA is an NMOS-input five-transistor OTA (100-\textmu A tail) whose inverting input senses the divider tap. All bias currents are mirrored from the 1-\textmu A reference: \x100 for the EA tail, \x100 and then \x4 for the buffer.
+
+\begin{table}[!tbp]
+\caption{Part I Device Sizes ($\vin=3.3$~V)}
+\label{tab:dev}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}P{1.35cm} P{2.15cm} L@{}}
+\hline
+Device & W/L (\textmu m) \x{} $m$ & Role / operating point\\
+\hline
+MPS & 50/0.35 \x{} 400 & Pass device, W = 20~mm; subthreshold at 1~mA, triode ($|V_{DS}|\approx0.3$~V) at 200--300~mA\\
+MB & 20/0.35 \x{} 4 & PMOS source-follower buffer driving the pass gate\\
+MPB / MPBD & 32/1 \x{} 4 / \x{} 1 & Buffer current source (400\ua) and its diode reference\\
+MN1, MN2 & 20/0.5 \x{} 2 & EA input pair (MN1 = feedback, MN2 = \vref)\\
+MP3, MP4 & 10/1 \x{} 1 & EA current-mirror load\\
+MN5, MNBB, MNB & 4/2 \x{} 100, \x{} 100, \x{} 1 & EA tail (100\ua), buffer-bias branch (100\ua), 1-\textmu A reference diode\\
+R1, R2 & rnhr1000, L = 301.3 / 200, W = 2 & Feedback divider, $\approx$191\kohm{} / 127\kohm{} (9.4\ua); R1 trimmed so $\vout=3.000$~V at 1~mA\\
+\cm & 2~pF (\vout{} \ra{} EA output) & Miller capacitor; keeps PM $\ge50\dg$ over the whole 0--5\ohm{} ESR range (Section~\ref{sec:res1})\\
+\cout, \resr & 4.7\uF, 0.1\ohm{} nominal & From the allowed ranges (0--4.7\uF, 0--5\ohm); ESR swept 0 (1~\textmu$\Omega$)--5\ohm; \cout{} swept 1~pF--4.7\uF\\
+\hline
+\end{tabularx}
+\end{table}
+
+The output voltage is set by the divider (Table~\ref{tab:dev}):
+\begin{equation}
+\vout=\vref\left(1+\frac{R_1}{R_2}\right).
+\label{eq:vout}
+\end{equation}
+The drawn ratio 301.3/200 corresponds to 3.008~V; the remaining 7~mV is the systematic offset of the EA, which is why R1 was trimmed in simulation instead of using exactly 300/200. The quiescent current is the sum of the branch currents,
+\begin{equation}
+\iq=I_{\mathrm{EA}}+I_{\mathrm{buf}}+I_{\mathrm{bb}}+I_{\mathrm{div}}+I_{\mathrm{ref}},
+\label{eq:iq}
+\end{equation}
+with $I_{\mathrm{EA}}=100$\ua, $I_{\mathrm{buf}}=400$\ua, buffer-bias branch $I_{\mathrm{bb}}=100$\ua, divider $I_{\mathrm{div}}=9.4$\ua{} and reference $I_{\mathrm{ref}}=1$\ua, plus mirror errors. Measured as $I(\vin)-\iload$ at 1~mA, $\iq=618$\ua.
+
+\emph{Poles and zeros.} At light load the output pole is very low, because the pass-device output conductance $g_{ds}$ is small, so the loop is a one-pole system. At heavy load the output pole moves up and the DC gain falls (the pass device enters triode). The ESR of \cout{} adds a left-half-plane zero
+\begin{equation}
+f_{z,\mathrm{ESR}}=\frac{1}{2\pi\resr\cout},
+\label{eq:fz}
+\end{equation}
+which is 339~kHz for 0.1\ohm{} and 6.8~kHz for 5\ohm{} with $\cout=4.7$\uF. A large ESR therefore flattens the loop gain and pushes the crossover up toward the buffer and gate poles. A Miller capacitor \cm{} from \vout{} to the EA output feeds the output back to the high-impedance node and lowers the high-frequency loop gain; the trade-off is a lower PM at very low ESR, where the ESR zero no longer helps. \cm{} was chosen from a sweep (Section~\ref{sec:res1}).
+
+\subsection{Part II: HP/LP Dual-Mode LDO}
+
+A single LDO cannot be efficient over the whole load range: an HP loop that can deliver 100~mA needs a large pass device and \textmu A-level bias, which is wasted at light load. The dual-mode LDO therefore has two complete regulators on the same output: an \emph{HP module} ($\ibias=0.5$\ua, M1~=~5000/0.34) for heavy loads and an \emph{LP module} ($\ibias=100$~nA, M2~=~204/0.34) for light loads, sharing \vref{} and \cout. Both use an NMOS source-follower pass device driven by a single-stage EA (Fig.~\ref{fig:p2sch}).
+
+\begin{figure*}[!t]
+\centering
+\input{fig_p2_schematic.tex}
+\caption{One module of the dual-mode LDO as simulated (\file{hplp\_module.inc}); HP and LP are identical apart from the values in Table~\ref{tab:p2}. The EA is the transistor-level circuit of the handout~\cite{hw} (M5/M6, M10/M12, M18/M19); its bias \ibias{} is gated by EN (HP 0.5\ua, LP 0.1\ua) and MSUP opens the EA supply when EN = 0. MEPD (gate $\overline{\mathrm{EN}}$) pulls $e$ to ground in a disabled module; M14 (gate TR) enables the replica load only during a transition. The transition logic (CMOS gates and an SR latch, \eqref{eq:logic}) is drawn as a block; EN$_o$ is the other module's enable. The MUX stands for two transmission gates (input 1 = \vrep, input 0 = \vout, select TR). Nodes with the same label are connected, and the $e$ wire to the pass gate hops over the replica drain without a connection. \cout{} (ESR 10\mohm) and \iload{} are shared by both modules. Bulk terminals are not drawn (NMOS at ground, PMOS at \vin). $L=0.35$\um{} ($L_{\mathrm{MIN}}$) is used instead of 0.34\um.}
+\label{fig:p2sch}
+\end{figure*}
+
+The difficulty is the hand-over. A disabled module has its pass gate at 0~V. When it is enabled, its EA must charge the compensation capacitor and the large gate up to the operating point with only a fraction of a \textmu A. If the old module is switched off immediately, nobody regulates the output for tens to hundreds of microseconds, and the output collapses. Three blocks solve this:
+
+\begin{enumerate}
+\item \emph{Power-FET replica} (\mrep{} + $R_{1,2}$). A scaled copy of the pass device shares the EA output $e$. Its load resistor sets a current that mirrors the expected load,
+\begin{align}
+I_{\mathrm{rep}}=\frac{\vref}{R_{1,2}}:\ &\frac{1.2\,\mathrm{V}}{30\,\mathrm{k}\Omega}=40\,\mu\mathrm{A}\ \ (\mathrm{HP}),\nonumber\\
+&\frac{1.2\,\mathrm{V}}{1.2\,\mathrm{k}\Omega}=1\,\mathrm{mA}\ \ (\mathrm{LP}).
+\label{eq:irep}
+\end{align}
+The HP replica is 1/25 of M1, so 40\ua{} corresponds to 1~mA in M1; the LP replica is 1:1. While the incoming module regulates $\vrep=\vref$, its gate $e$ settles to the voltage that would make its own pass device deliver the transition current at $\vout=1.2$~V, without touching \vout.
+\item \emph{Feedback MUX.} It selects the EA feedback: \vrep{} during a transition (pre-biasing), \vout{} in normal operation. M14 enables the replica load only during the transition, so the replica costs no quiescent current in steady state.
+\item \emph{Transition logic.} It generates the MUX select TR from the two enables. Both modules are enabled together for an overlap interval. Only the incoming module uses its replica, while the module already in charge keeps regulating \vout. When the old module is disabled, the incoming one switches its feedback to \vout; its gate is already at the right voltage, so the output disturbance is small.
+\end{enumerate}
+
+\begin{table}[!tbp]
+\caption{Part II Design Values}
+\label{tab:p2}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}P{2.35cm} P{2.95cm} P{2.95cm}@{}}
+\hline
+ & HP module & LP module\\
+\hline
+\ibias{} (given) & 0.5\ua & 100~nA\\
+Pass device (given 0.34\um{} \ra{} 0.35\um) & M1 5000/0.35 (50 \x{} 100) & M2 204/0.35 (51 \x{} 4)\\
+Replica \mrep{} / $R$ (given) & 200/0.35, 30\kohm{} (40\ua{} $\hat{=}$ 1~mA) & 204/0.35, 1.2\kohm{} (1~mA $\hat{=}$ 1~mA)\\
+EA (designed) & \multicolumn{2}{P{6.15cm}}{M5/M6 4/2, M10/M12 8/2, M18 2/4, M19 and M17 2/4 \x{} 4 (tail and output sink = 4\,\ibias)}\\
+Compensation (designed) & $\cc=200$~pF, $\rc=150$\kohm{} (zero 5.3~kHz) & $\cc=150$~pF, $\rc=1.5$\Mohm{} (zero 0.71~kHz)\\
+Minimum internal load M17 (designed) & \x{} 4 \ra{} 2\ua & \x{} 20 \ra{} 2\ua\\
+Quiescent current (simulated, 10-\textmu A load) & 4.5\ua & 2.52\ua\\
+Shared & \multicolumn{2}{P{6.15cm}}{$\vin=3.3$~V, $\vref=\vout=1.2$~V, $\cout=0.1$\uF{} (ESR 10\mohm), transition load 1~mA}\\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{Design choices} (Table~\ref{tab:p2}):
+\begin{itemize}
+\item \emph{Channel length.} The given $L=0.34$\um{} is below $L_{\mathrm{MIN}}=0.35$\um{} of the 3.3-V devices in the model~\cite{cic} (no model bin), so 0.35\um{} is used for all given devices.
+\item \emph{Polarity.} The pass device and the replica are NMOS followers, so the EA output must be taken from the non-diode side: the feedback input M10 drives $e$, and the diode-connected load M6 is on the \vref{} side. A rising \vout{} lowers $e$ and the pass gate, so the loop is negative feedback.
+\item \emph{Enable circuitry (added).} EN gates \ibias; MEPD pulls $e$ to ground and MSUP opens the EA supply when a module is disabled. Without MSUP the disabled EA leaked $\approx55$\ua{} from \vout{} through M10.
+\item \emph{Transition logic (designed).} The handout only shows the decision block ``Transition = 1?''. It is implemented with CMOS gates and an SR latch per module,
+\begin{equation}
+S=\mathrm{EN}\cdot\overline{\mathrm{EN}_o},\quad R=\overline{\mathrm{EN}},\quad \mathrm{TR}=\mathrm{EN}\cdot\mathrm{EN}_o\cdot\overline{Q},
+\label{eq:logic}
+\end{equation}
+where $S$ means this module is enabled alone and therefore owns \vout. During an overlap only the module that was enabled second ($Q=0$) uses its replica. A first version without the latch put both modules on their replicas during the overlap, which left \vout{} unregulated (+37~mV).
+\item \emph{Compensation.} \cc{} at the EA output is the dominant pole, and the follower output pole
+\begin{equation}
+f_{p,\mathrm{out}}\approx\frac{g_{m,\mathrm{pass}}}{2\pi\cout}
+\label{eq:fpout}
+\end{equation}
+is the second pole. It falls with the load current, so light load is the critical case. \rc{} adds a zero
+\begin{equation}
+f_{z,\mathrm{C}}=\frac{1}{2\pi\rc\cc}
+\label{eq:fzc}
+\end{equation}
+(5.3~kHz for HP, 0.71~kHz for LP) that cancels the output pole at light load. \cc{} and \rc{} were chosen from an \lstb{} sweep (\cc{} 100--300~pF \x{} \rc{} 0--2\Mohm{} \x{} load) so that each module keeps PM $\ge54\dg$ over its own load range; a larger \rc{} helps light load but costs PM at 10~mA. M17 (the 4\,\ibias{} sink at \vout) was raised to 20\,\ibias{} in the LP module, a 2-\textmu A minimum load that keeps the LP output pole away from zero at no load (cost: 1.6\ua{} of \iq).
+\end{itemize}
+
+Table~\ref{tab:seq} lists the enable sequence used in the transition test and the resulting latch state, TR and feedback source of each module.
+
+\begin{table}[!tbp]
+\caption{Enable Sequence of the Transition Test}
+\label{tab:seq}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l c c c c@{}}
+\hline
+Interval (ms) & HP\_EN & LP\_EN & HP: $Q$/TR/fb & LP: $Q$/TR/fb\\
+\hline
+0--0.5 (LP only) & 0 & 1 & 0/0/off & 1/0/\vout\\
+0.5--1 (LP\ra HP overlap) & 1 & 1 & 0/1/\textbf{\vrep} & 1/0/\vout\\
+1--1.5 (HP only) & 1 & 0 & 1/0/\vout & 0/0/off\\
+1.5--3 (HP\ra LP overlap) & 1 & 1 & 1/0/\vout & 0/1/\textbf{\vrep}\\
+3--4 (LP only) & 0 & 1 & 0/0/off & 1/0/\vout\\
+\hline
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Simulation Results}
+
+\subsection{Part I: Performance Summary}
+\label{sec:res1}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_loop_bode.pdf}
+\caption{Loop gain magnitude and phase vs load current (\lstb, $\cout=4.7$\uF, ESR = 0.1\ohm, $\cm=2$~pF, $\vin=3.3$~V).}
+\label{fig:bode}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{p1_loop_esr.pdf}
+\caption{Loop gain for ESR = 0 \dots{} 5\ohm{} at 1~mA and 200~mA ($\cout=4.7$\uF, $\cm=2$~pF). The legends give the PM of each curve.}
+\label{fig:esr}
+\end{figure*}
+
+Table~\ref{tab:perf} compares the simulated performance with the specifications, and Tables~\ref{tab:req} and~\ref{tab:step} give the values requested by the assignment ($\vin=3.3$~V, $\cout=4.7$\uF, ESR = 0.1\ohm, $\cm=2$~pF). The assignment table lists the 200-mA DC-gain and PM units in swapped positions; the values here are given in dB and degrees.
+
+\begin{table}[!tbp]
+\caption{Part I Simulated Performance (TT, 25\textdegree C)}
+\label{tab:perf}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}P{1.85cm} P{1.6cm} L c@{}}
+\hline
+Parameter & Spec. & Simulated & \\
+\hline
+Output voltage & 3~V & 3.0006~V @1~mA, 2.9818~V @200~mA & \ok\\
+Input voltage & 2.7--4.3~V & Regulates for $\vin\ge3.05$~V @200~mA ($\ge3.09$~V @300~mA); below that \vout{} tracks $\vin-V_{\mathrm{DO}}$ (Section~\ref{sec:disc}) & note\\
+Dropout @200~mA & $\le200$~mV & 95.4~mV (140.4~mV @300~mA) & \ok\\
+Max.\ load current & 300~mA & 300~mA ($\vout=2.9772$~V) & \ok\\
+Line regulation (3.3\ra4.3~V) & $\le20$~mV/V & 1.74 / 2.79 / 4.02~mV/V @1 / 200 / 300~mA & \ok\\
+Load regulation & $\le150$~mV/A & 94.5~mV/A (1\ra200~mA), 78.2~mV/A (1\ra300~mA); worst 104.9~mV/A at $\vin=3.2$~V & \ok\\
+\cout{} / ESR / \cm & 0--4.7\uF{} / 0--5\ohm{} / 0--10~pF & 4.7\uF{} / stable for ESR 0--5\ohm{} (PM $\ge52\dg$ at every load 1--300~mA) / 2~pF; smaller \cout: Section~\ref{sec:cout} & \ok\\
+Load step 1\ra300\ra1~mA (1\us{} edges) & stable & drop 23.3~mV, \tr{} 1.34\us{} / rise 23.3~mV, \tr{} 12.9\us & \ok\\
+Quiescent current & --- & 618\ua & \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[!tbp]
+\caption{Required Loop Values (ESR 0.1\ohm, $\cm=2$~pF)}
+\label{tab:req}
+\centering
+\begin{tabular}{@{}l c c@{}}
+\hline
+ & $\iload=1$~mA & $\iload=200$~mA\\
+\hline
+Loop DC gain & 62.6~dB & 41.4~dB\\
+Phase margin & 91.4\dg & 96.6\dg\\
+Unity-gain frequency & 15.4~kHz & 1.4~MHz\\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[!tbp]
+\caption{Required Load-Step Values (1\us{} Edges)}
+\label{tab:step}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}l c L@{}}
+\hline
+Load step & \tr{} ($\pm1$~mV) & \vout{} drop / overshoot\\
+\hline
+1~mA \ra{} 200~mA & 1.21\us & drop 18.8~mV (no undershoot below the new level)\\
+200~mA \ra{} 1~mA & 12.7\us & rise 18.8~mV (overshoot above the new level 0.01~mV)\\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Part I: Stability}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{p1_tran_zoom.pdf}
+\caption{Zoomed load-step responses with \tr{} and drop/rise annotated (1\us{} edges, $\cout=4.7$\uF, ESR = 0.1\ohm).}
+\label{fig:tzoom}
+\end{figure*}
+
+Fig.~\ref{fig:bode} shows the loop gain for 1--300~mA. At light load the loop is a clean one-pole system with $f_u=15.4$~kHz. At heavy load the ESR zero \eqref{eq:fz} keeps the phase high and the buffer keeps the pass-gate pole above the crossover ($f_u=1.4$~MHz at 200~mA), so the PM stays at 91--101\dg{} for every load.
+
+
+\emph{ESR dependence and the Miller capacitor.} ESR was swept over 0 (1~\textmu$\Omega$), 1~m$\Omega$ \dots{} 5\ohm{} for every load (Figs.~\ref{fig:esr} and~\ref{fig:pmesr}). Without \cm{} the loop is well damped only at very low ESR (86\dg{} at 1\mohm, 45\dg{} at 0.1\ohm) and is unstable at 1--5\ohm{} (5\dg{} / $-5$\dg): the ESR zero (6.8~kHz for 5\ohm) flattens the loop gain, so the crossover moves up to tens of MHz where the buffer and gate poles are. Table~\ref{tab:cm} gives the worst PM over 1--300~mA for each \cm. $\cm=2$~pF gives the best worst case; it also lowers the 200-mA crossover (ESR 0.1\ohm) from 13~MHz to 1.4~MHz.
+
+\begin{table}[!tbp]
+\caption{Worst PM over 1--300~mA vs Miller Capacitor ($\cout=4.7$\uF)}
+\label{tab:cm}
+\centering
+\begin{tabular}{@{}c c c c c@{}}
+\hline
+\cm & ESR 0.001\ohm & 0.1\ohm & 1\ohm & 5\ohm\\
+\hline
+0~pF & 86\dg & 45\dg & 5\dg & $-5$\dg\\
+1~pF & 65\dg & 92\dg & 45\dg & 38\dg\\
+\textbf{2~pF} & \textbf{53\dg} & \textbf{91\dg} & \textbf{60\dg} & \textbf{53\dg}\\
+5~pF & 38\dg & 85\dg & 77\dg & 71\dg\\
+10~pF & 30\dg & 70\dg & 85\dg & 81\dg\\
+\hline
+\end{tabular}
+\end{table}
+
+With $\cm=2$~pF the worst PM is 52\dg{} at ESR $\approx0$ and 53\dg{} at 1\mohm{} (both at heavy load), 91\dg{} at 0.1\ohm, 60\dg{} at 1\ohm{} and 53\dg{} at 5\ohm, so the full specified ESR range is covered. A larger buffer current (800\ua) would raise the 5-\ohm{} case by about 10\dg{} but adds 400\ua{} of \iq; changing the divider impedance had no useful effect.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_pm_vs_esr.pdf}
+\caption{Phase margin vs ESR for each load current ($\cout=4.7$\uF, $\cm=2$~pF).}
+\label{fig:pmesr}
+\end{figure}
+
+\emph{Smaller output capacitors.}\label{sec:cout} The assignment allows $\cout=0$--4.7\uF; 4.7\uF{} was chosen because this is an output-dominant-pole LDO. Fig.~\ref{fig:cout} (\file{tb\_ac\_cout.sp}) shows the worst PM over 1--300~mA for each ESR: 52\dg{} at 4.7\uF{} and 36\dg{} at 2.2\uF{} (both at ESR $\approx0$). With 1\uF{} the loop needs ESR $\ge0.1$\ohm{} (53\dg), and 0.47\uF{} needs ESR $\ge1$\ohm. Between 10~nF and 0.1\uF{} with low ESR the output pole meets the buffer and EA poles and the loop is unstable (PM down to $-20\dg$). With no capacitor (1~pF) the EA/Miller node becomes dominant and the PM is 33\dg, stable but under-damped. A capacitor-less design would need a different compensation (EA-dominant pole), which is outside this ``$P_{\mathrm{dom}}$ at \vout'' assignment.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_pm_vs_cout.pdf}
+\caption{Worst phase margin over 1--300~mA vs \cout{} for each ESR ($\cm=2$~pF); the 1-pF point is not plotted. The dotted line marks the chosen 4.7\uF.}
+\label{fig:cout}
+\end{figure}
+
+\subsection{Part I: Power-Supply Rejection}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{p2_loop.pdf}
+\caption{Loop gain of the HP and LP modules vs load current (each module alone, $\cout=0.1$\uF, \lstb). The legends give the PM and UGF of each curve.}
+\label{fig:p2loop}
+\end{figure*}
+
+The PSR (Fig.~\ref{fig:psr}) is about $-56$~dB at 1~kHz for 1~mA and $-39$~dB at 200~mA, where the loop gain is lower. Because the output pole is dominant, the rejection at high frequency is set by the output capacitor and ESR: at 1~MHz it is $-61$~dB at 1~mA and $-30$~dB at 200~mA, and the worst point below 100~MHz with ESR = 0.1\ohm{} is $-24$~dB at 6~MHz (200~mA). With ESR = 5\ohm{} the resistor isolates \cout{} above $\approx7$~kHz, and at 200~mA the PSR rises to about 0~dB above 10~MHz (peak +0.4~dB at 18~MHz), so a high-ESR capacitor gives poor high-frequency rejection even though the loop is stable.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_psr.pdf}
+\caption{PSR ($v_{\mathrm{out}}/v_{\mathrm{in}}$) for 1~mA and 200~mA with ESR = 5\mohm, 0.1\ohm{} and 5\ohm{} ($\cout=4.7$\uF).}
+\label{fig:psr}
+\end{figure}
+
+\subsection{Part I: Load Regulation, Line Regulation and Dropout}
+
+Fig.~\ref{fig:ldr} shows \vout{} vs load current; Fig.~\ref{fig:lnr} shows the dropout region and the line regulation. The values are summarized in Table~\ref{tab:perf}.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_loadreg.pdf}
+\caption{\vout{} vs load current at $\vin=3.2$, 3.3 and 4.3~V.}
+\label{fig:ldr}
+\end{figure}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_linereg_dropout.pdf}
+\caption{(a) \vout{} vs \vin{} (dropout region). (b) Line regulation in the regulated range, relative to $\vin=4.3$~V.}
+\label{fig:lnr}
+\end{figure}
+
+\subsection{Part I: Power-On and Load Transients}
+
+\vin{} ramps from 0 to 3.3~V in 50\us, then the load steps 1\ra200\ra1~mA and 1\ra300\ra1~mA with 1-\textmu s edges (Figs.~\ref{fig:tfull} and~\ref{fig:tzoom}). \vout{} starts to rise when $\vin\approx1.9$~V, reaches 99\% of 3~V at 48.6\us{} and has no overshoot. There is no soft-start, so charging \cout{} causes an inrush peak of 1.13~A through the pass device; a soft-start ramp on \vref{} would limit this in a real design. The load-step drop (18.8~mV for 1\ra200~mA) equals the static load-regulation step: with $f_u\approx1.4$~MHz at heavy load the loop follows the 1-\textmu s edge and \vout{} never goes below its new steady level. The unloading transient is slower (12.7\us) because the loop bandwidth at 1~mA is only 15.4~kHz. With 100-ns edges (faster than specified) the drop grows to 22.0~mV (3.2~mV below the new level) and $\tr=0.83$ / 12.2\us.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_tran_full.pdf}
+\caption{Power-on (\vin{} 0\ra3.3~V in 50\us) followed by load transients. Base load 3\kohm{} (1~mA at 3~V) plus 199/299-mA current steps.}
+\label{fig:tfull}
+\end{figure}
+
+\emph{Transient vs ESR} (Fig.~\ref{fig:tesr}, $\vin=3.3$~V, 1\ra200\ra1~mA, 1-\textmu s edges). Drop / rise: 21.1 / 18.8~mV for ESR 5\mohm, 18.8 / 18.7~mV for 0.1\ohm, 19.9 / 18.5~mV for 1\ohm{} and 30.5 / 28.3~mV for 5\ohm. At 5\ohm{} the dip below the new level (11.7~mV) and the overshoot (10.7~mV) come from the ESR voltage step ($\Delta I\cdot\resr$, filtered by the loop); the response settles without sustained ringing because \cm{} keeps the PM at 53\dg{} or more there.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p1_tran_esr.pdf}
+\caption{Load transient for ESR = 5\mohm, 0.1\ohm, 1\ohm{} and 5\ohm: (a) 1\ra200~mA, (b) 200\ra1~mA.}
+\label{fig:tesr}
+\end{figure}
+
+\subsection{Part II: Stability and DC Regulation}
+
+\emph{Stability} (Fig.~\ref{fig:p2loop}; each module alone, \lstb{} probe at the EA feedback input, \file{tb\_p2\_ac\_hp.sp} / \file{tb\_p2\_ac\_lp.sp}). HP: DC gain 55.8~dB; PM 59--97\dg{} from 0.1 to 100~mA (94\dg{} at 1~mA), falling to 37\dg{} at 10\ua{} and 17\dg{} at no load. LP: DC gain 53.7~dB; PM 54--96\dg{} from 2\ua{} to 10~mA (46\dg{} at no external load). The LP module cannot supply 50~mA (its 204-\textmu m pass device leaves regulation), which is why the HP module exists; the HP module is used from 0.1~mA up, so the 1-mA transition point is inside both ranges. Before the compensation was retuned ($\cc=100$~pF for both, $\rc=0$ / 300\kohm) the PM was only 22\dg{} (HP, 0.1~mA) and 28\dg{} (LP, 10\ua).
+
+\emph{DC regulation} (Fig.~\ref{fig:p2dc}). HP: \vout{} = 1.2012 \ra{} 1.2004~V from 10\ua{} to 100~mA. LP: 1.2015 \ra{} 1.2003~V from 10\ua{} to 10~mA; at 100~mA the LP module falls out of regulation (0.37~V).
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p2_dc.pdf}
+\caption{\vout{} vs load current for each module alone ($\vin=3.3$~V, $\vref=1.2$~V).}
+\label{fig:p2dc}
+\end{figure}
+
+\subsection{Part II: Mode Transitions}
+
+Figs.~\ref{fig:p2rep} and~\ref{fig:p2cmp} show the transitions at $\iload=1$~mA. HP\_EN rises at 0.5~ms and LP\_EN falls at 1.0~ms (LP\ra HP); LP\_EN rises at 1.5~ms and HP\_EN falls at 3.0~ms (HP\ra LP). The HP\ra LP overlap is longer because the LP EA (100-nA bias) needs $\approx0.9$~ms to pre-bias its gate through the 150-pF \cc, against $\approx0.26$~ms for HP. With the replica, the incoming gate is pre-biased during the overlap, and the hand-over disturbs \vout{} by only $-0.7$ / +11.1~mV (LP\ra HP) and $-4.1$ / +5.4~mV (HP\ra LP). The +11-mV bump at $\approx0.8$~ms is not a hand-over glitch: the pre-biased HP pass device already delivers $\approx1$~mA while the slow LP loop (100-nA bias) needs $\approx0.2$~ms to back off, so the two pass devices briefly supply more than the load. Without the replica the incoming EA starts from $e=0$ and must slew \cc{} with a 2-\textmu A (HP) or 0.4-\textmu A (LP) tail: \vout{} dips by 472 / 569~mV with the same enable overlap, and by 707 / 987~mV with no overlap (Table~\ref{tab:dist}).
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p2_tran_replica.pdf}
+\caption{Replica-assisted transitions ($\iload=1$~mA, $\cout=0.1$\uF): enables, MUX select TR, \vout, pass gates $V_G$, replica outputs \vrep{} and pass-device currents.}
+\label{fig:p2rep}
+\end{figure}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth]{p2_tran_compare.pdf}
+\caption{\vout{} during (a) LP\ra HP and (b) HP\ra LP transitions with the replica, without the replica (enables overlapped) and without overlap.}
+\label{fig:p2cmp}
+\end{figure}
+
+\begin{table}[!tbp]
+\caption{\vout{} Disturbance During Mode Transitions (1~mA)}
+\label{tab:dist}
+\centering
+\begin{tabular}{@{}l c c@{}}
+\hline
+Case (mV) & LP\ra HP min / max & HP\ra LP min / max\\
+\hline
+Replica-assisted (proposed) & $-0.7$ / +11.1 & $-4.1$ / +5.4\\
+No replica, EN overlap & $-472.3$ / +0.0 & $-569.1$ / +0.0\\
+No replica, no overlap & $-707.1$ / +0.0 & $-986.7$ / +0.0\\
+\hline
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+% =====================================================================
+\section{Discussion and Limitations}
+\label{sec:disc}
+
+\subsection{Part I}
+\begin{itemize}
+\item \emph{\vin{} range vs $\vout=3$~V.} The specified minimum input (2.7~V) is below the output voltage, so no LDO can regulate there. The design regulates down to $\vin\approx3.05$~V at 200~mA (dropout 95~mV); below that the pass device is fully on and \vout{} follows \vin. Line regulation is therefore reported over 3.3--4.3~V (3.3--3.6~V: 1.53 / 4.57~mV/V at 1 / 200~mA).
+\item \emph{Load-step amplitude.} The specification asks for 1\ra300\ra1~mA while the performance table asks for 1\ra200\ra1~mA; both were simulated.
+\item \emph{Pass-device size.} W = 20~mm is set by the dropout (95~mV at 200~mA) and by keeping load regulation below 150~mV/A at 300~mA, where the device is in triode.
+\item \emph{Trade-offs.} The 400-\textmu A buffer current is what keeps the gate pole above the heavy-load crossover; it dominates \iq. $\cm=2$~pF trades heavy-load bandwidth (UGF 13~MHz \ra{} 1.4~MHz at 200~mA, ESR 0.1\ohm) for stability over the whole 0--5\ohm{} ESR range; the load-step response at the specified 1-\textmu s edges is not degraded.
+\item \emph{Output capacitor.} The design is meant for $\cout=2.2$--4.7\uF{} (any ESR up to 5\ohm) or $\ge1$\uF{} with ESR $\ge0.1$\ohm; it is not stable for 10--100~nF with low ESR.
+\item \emph{Not covered.} Only the TT corner at 25\textdegree C was simulated; \vref{} and the 1-\textmu A reference are ideal (HW2 replaces them with a bandgap and a constant-$g_m$ bias).
+\end{itemize}
+
+\subsection{Part II}
+\begin{itemize}
+\item The replica reduces the worst hand-over dip from about 1.0~V (no overlap) or 569~mV (no replica, overlapped enables) to 4~mV at 1~mA, at a cost of only the replica current during the overlap (40\ua{} HP, 1~mA LP), which flows only while TR = 1.
+\item The replica pre-biases the pass gate for one load current (1~mA here, set by $R_{1,2}$). Far from that current the incoming gate is mis-biased and the residual error has to be corrected by the loop; a programmable $R$ or a load-current-sensing replica would extend this.
+\item The remaining +11-mV LP\ra HP bump could be reduced with a shorter overlap or by making the outgoing module back off faster (larger LP bias during the transition).
+\item The HP module is stable from 0.1~mA up (PM 37\dg{} at 10\ua, 17\dg{} at no load) and the LP module cannot supply 50~mA, so each mode has its own load range.
+\item The behaviour of the transition logic is inferred from the lecture block diagram and is our own implementation. \vref, \ibias{} and the replica resistors are ideal elements; only TT at 25\textdegree C was simulated.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion}
+
+The Part I LDO meets every specification of Table~\ref{tab:spec} in simulation: dropout 95.4~mV at 200~mA, line regulation 2.79~mV/V and load regulation 94.5~mV/A at 200~mA, and a PM of at least 52\dg{} for 1--300~mA and ESR 0--5\ohm{} with $\cout=4.7$\uF. A 400-\textmu A source-follower buffer and a 2-pF Miller capacitor achieve this, at a quiescent current of 618\ua. Inputs below the 3-V output (the 2.7-V end of the specified range) cannot be regulated by any LDO. In the Part II dual-mode LDO, replica pre-biasing reduces the 1-mA hand-over disturbance from hundreds of millivolts to $-0.7$/+11.1~mV (LP\ra HP) and $-4.1$/+5.4~mV (HP\ra LP). After retuning, the compensation keeps each module's PM at 54\dg{} or more over its own load range.
+
+% =====================================================================
+\appendices
+\section{Simulation Files}
+
+All netlists load the TT section of the model file \file{cic018.l} with a relative \texttt{.lib} statement; the model file itself is not distributed. Table~\ref{tab:files} lists the testbenches.
+
+\begin{table}[!ht]
+\caption{Netlists and Testbenches}
+\label{tab:files}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}P{4.15cm} L@{}}
+\hline
+File & Content\\
+\hline
+\file{ldo\_core.inc} & Part I LDO subcircuit (pins: vin vss vref fbin fb vout ib)\\
+\file{tb\_ac\_grid.sp} & Loop gain (\lstb), ESR \{0 \dots{} 5\ohm\} \x{} load \{1 \dots{} 300~mA\}\\
+\file{tb\_ac\_slide.sp} & Loop gain with the lecture L/C loop break, ESR 0.1\ohm{} (cross-check)\\
+\file{tb\_ac\_cm.sp} & Miller-capacitor study: \cm{} \{0, 1, 2, 5, 10~pF\} \x{} ESR \x{} load\\
+\file{tb\_ac\_cout.sp} & Robustness: \cout{} \{1~pF \dots{} 4.7\uF\} \x{} ESR \{0 \dots{} 5\ohm\} \x{} load\\
+\file{tb\_sweep\_buf\_cm.sp} & Design sweep: divider impedance \x{} buffer current \x{} \cm{} \x{} \cout{} \x{} ESR \x{} load\\
+\file{tb\_psr.sp}, \file{tb\_loadreg.sp}, \file{tb\_linereg.sp}, \file{tb\_op.sp} & PSR, load regulation, line regulation and dropout, operating points\\
+\file{tb\_tran.sp}, \file{tb\_tran\_fast.sp}, \file{tb\_tran\_esr.sp} & Power-on and load transients (1\us{} and 100-ns edges), transient vs ESR\\
+\file{hplp\_module.inc} & Part II module (EA, replica, MUX, transition logic, enable circuitry)\\
+\file{tb\_p2\_ac\_hp.sp}, \file{tb\_p2\_ac\_lp.sp}, \file{tb\_p2\_dc.sp}, \file{tb\_p2\_op.sp}, \file{tb\_p2\_tran.sp} & Part II loop gain, DC regulation, quiescent current, mode transitions (with / without replica, with / without overlap)\\
+\file{tb\_p2\_sweep\_comp\_hp.sp},\newline \file{tb\_p2\_sweep\_comp\_lp.sp} & Part II compensation sweeps (\cc{} \x{} \rc{} \x{} load)\\
+\hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\begin{thebibliography}{1}
+
+\bibitem{hw}
+K.-H. Chen, ``Power IC, HW1,'' homework assignment and lecture excerpts, Mixed-Signal and Power IC Lab, National Chiao Tung University, Hsinchu, Taiwan, 2025.
+
+\bibitem{hspice}
+Synopsys, Inc., \emph{HSPICE Reference Manual: Commands and Control Options}, version S-2021.09, 2021 (\texttt{.LSTB} loop-stability analysis).
+
+\bibitem{cic}
+National Chip Implementation Center (CIC, now Taiwan Semiconductor Research Institute), \emph{0.18-\textmu m CMOS Process HSPICE Model} (\texttt{cic018.l}), Hsinchu, Taiwan.
+
+\end{thebibliography}
+
+\end{document}

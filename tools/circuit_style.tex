@@ -1,0 +1,30 @@
+% Shared CircuiTikZ symbol proportions for the PIC homework reports.
+% Transistor and passive-component proportions follow the ECEN 474/704 exam drawings.
+% Usage (preamble):  \input{../../tools/circuit_style.tex}
+% Usage (body):      \begin{piccircuit} ... \picN{M1}{(0,0)} ... \end{piccircuit}
+\usepackage{circuitikz}
+
+\tikzset{piccircuit/.style={american,arrowmos,nocircle,line width=.92pt,
+  every node/.style={inner sep=0pt}}}
+
+% Symbol proportions (resistor, capacitor, current source, MOS, ground, dots).
+\newcommand{\picctikz}{\ctikzset{%
+  tripoles/nmos/gate height=.44,tripoles/nmos/base height=.44,tripoles/nmos/base width=.52,%
+  tripoles/nmos/width=.9,tripoles/nmos/gate width=.65,%
+  tripoles/pmos/gate height=.44,tripoles/pmos/base height=.44,tripoles/pmos/base width=.52,%
+  tripoles/pmos/width=.9,tripoles/pmos/gate width=.65,%
+  bipoles/length=26bp,bipoles/resistor/width=.60,bipoles/resistor/height=.42,%
+  bipoles/capacitor/height=.38,bipoles/capacitor/width=.09,%
+  bipoles/isourceam/width=.60,bipoles/isourceam/height=.36,%
+  nodes width=.025,current arrow scale=15,bipoles/thickness=1.3,monopoles/ground/thickness=1}}
+
+\newenvironment{piccircuit}[1][]{\begin{circuitikz}[piccircuit,#1]\picctikz}{\end{circuitikz}}
+
+% MOS devices: \picN[options]{name}{(x,y)}, \picP[options]{name}{(x,y)}.
+% Options take anchor=D/S/G and xscale=-1 for mirrored devices.
+\newcommand{\picN}[3][]{\begin{scope}\ctikzset{bipoles/length=1.4cm}%
+  \node[nmos,scale=.5,#1] (#2) at #3 {};\end{scope}}
+\newcommand{\picP}[3][]{\begin{scope}\ctikzset{bipoles/length=1.4cm}%
+  \node[pmos,scale=.5,#1] (#2) at #3 {};\end{scope}}
+% Ground symbol: \draw (x,y) node[picgnd]{};
+\tikzset{picgnd/.style={tlground,scale=1.2}}

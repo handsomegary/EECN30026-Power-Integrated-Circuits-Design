@@ -1,8 +1,10 @@
-"""Builds report/report.html from the simulation summaries and figures, then report.pdf with Edge headless."""
-import json, os, subprocess, datetime
+"""Legacy HTML report (superseded by report/hw1_report.tex, built with build_tex.py).
+Builds report/_old/report.html from the simulation summaries and figures and, if a Chromium-based browser is
+found (environment variable BROWSER_EXE, or msedge / chrome on PATH), prints it to report/_old/report.pdf."""
+import json, os, shutil, subprocess, datetime
 
 HW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RES, FIG, REP = (os.path.join(HW, x) for x in ('results', 'figs', 'report'))
+RES, FIG, REP = (os.path.join(HW, x) for x in ('results', 'figs', os.path.join('report', '_old')))
 os.makedirs(REP, exist_ok=True)
 S1 = json.load(open(os.path.join(RES, 'summary_part1.json'), encoding='utf-8'))
 S2 = json.load(open(os.path.join(RES, 'summary_part2.json'), encoding='utf-8'))
@@ -68,7 +70,7 @@ def svg(name):
 
 
 def fig(name, cap, num, width='100%'):
-    return (f'<figure><img src="../figs/{name}" style="width:{width}"><figcaption><b>Fig. {num}.</b> {cap}</figcaption></figure>')
+    return (f'<figure><img src="../../figs/{name}" style="width:{width}"><figcaption><b>Fig. {num}.</b> {cap}</figcaption></figure>')
 
 
 def svgfig(name, cap, num):
@@ -301,7 +303,9 @@ a('</body></html>')
 html = os.path.join(REP, 'report.html')
 open(html, 'w', encoding='utf-8').write('\n'.join(H))
 pdf = os.path.join(REP, 'report.pdf')
-edge = os.environ.get('EDGE_EXE', 'msedge')
+edge = os.environ.get('BROWSER_EXE') or shutil.which('msedge') or shutil.which('chrome')
+if not edge:
+    raise SystemExit(html + ' written; no browser found for the PDF (set BROWSER_EXE)')
 subprocess.run([edge, '--headless=new', '--disable-gpu', '--no-pdf-header-footer', f'--print-to-pdf={pdf}',
                 'file:///' + html.replace('\\', '/')], check=True, capture_output=True, timeout=180)
 print(pdf, os.path.getsize(pdf))

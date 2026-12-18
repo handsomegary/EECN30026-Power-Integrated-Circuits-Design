@@ -1,0 +1,102 @@
+% Part II: one module of the HP/LP dual-mode LDO (CircuiTikZ), drawn from netlist/hplp_module.inc
+% (subcircuit hplp_mod) and tb_p2_tran.sp. HP and LP modules are identical apart from the values in Table III.
+% Bulk terminals are not drawn: NMOS bulks at ground, PMOS bulks at VIN. Net labels (V_B, V_FB, V_rep,
+% V_OUT, TR, TR-bar, EN-bar) join the nodes that carry the same name. The MUX stands for the two
+% transmission gates MT1N/MT1P (input 1) and MT0N/MT0P (input 0); the transition logic block stands for
+% the CMOS gates and SR latch of Eq. (9).
+\begin{piccircuit}[font=\footnotesize]
+  % ---- transition logic block (above the supply rail)
+  \draw (7.0,5.95) rectangle (10.6,7.05);
+  \node[align=center] at (8.8,6.5) {Transition logic\\(SR latch, Eq.~(9))};
+  \draw (6.6,6.75) node[left]{EN} -- (7.0,6.75);
+  \draw (6.6,6.25) node[left]{EN$_o$} -- (7.0,6.25);
+  \draw (10.6,6.8) -- (11.0,6.8) node[right]{TR};
+  \draw (10.6,6.5) -- (11.0,6.5) node[right]{$\overline{\mathrm{TR}}$};
+  \draw (10.6,6.2) -- (11.0,6.2) node[right]{$\overline{\mathrm{EN}}$};
+  % ---- rail
+  \draw (0.4,5.6) -- (15.5,5.6);
+  \node[anchor=south west] at (0.4,5.66) {$V_{\mathrm{IN}}=3.3$~V};
+  % ---- enable-gated bias current, bias diode M18, pull-down MNBD
+  \draw (0.4,5.6) to[I, l_=$I_{\mathrm{BIAS}}\cdot\mathrm{EN}$] (0.4,3.6) -- (0.4,2.0);
+  \picN[xscale=-1]{M18}{(0.4,1.615)}
+  \node[left] at (0.32,1.615) {M18};
+  \draw (M18.S) node[picgnd]{};
+  \draw (M18.G) -- (1.3,1.615) -- (1.3,2.3) -- (0.4,2.3) node[circ]{};
+  \node[right] at (1.33,1.615) {$V_{\mathrm B}$};
+  \picN{MNBD}{(-0.6,1.0)}
+  \node[right] at (-0.52,1.0) {MNBD};
+  \draw (MNBD.D) -- (-0.6,2.6) -- (0.4,2.6) node[circ]{};
+  \draw (MNBD.G) -- (-1.4,1.0) node[left]{$\overline{\mathrm{EN}}$};
+  \draw (MNBD.S) node[picgnd]{};
+  % ---- error amplifier: supply switch MSUP, mirror M6/M5, pair M12/M10, tail M19
+  \picP{MSUP}{(4.0,5.215)}
+  \node[right] at (4.08,5.215) {MSUP};
+  \draw (MSUP.G) -- (3.2,5.215) node[left]{$\overline{\mathrm{EN}}$};
+  \draw (MSUP.D) -- (4.0,4.3) node[circ]{};
+  \draw (3.2,3.985) -- (3.2,4.3) -- (4.8,4.3) -- (4.8,3.985);
+  \picP[xscale=-1]{M6}{(3.2,3.6)}
+  \node[left] at (3.12,3.6) {M6};
+  \picP{M5}{(4.8,3.6)}
+  \node[right] at (4.88,3.6) {M5};
+  \draw (M6.G) -- (M5.G);
+  \draw (3.2,3.0) node[circ]{} -- (4.0,3.0) -- (4.0,3.6) node[circ]{};
+  \picN{M12}{(3.2,2.115)}
+  \node[right] at (3.28,2.115) {M12};
+  \picN[xscale=-1]{M10}{(4.8,2.115)}
+  \node[left] at (4.72,2.115) {M10};
+  \draw (M6.D) -- (M12.D);
+  \draw (M5.D) -- (M10.D);
+  \draw (M12.G) -- (2.4,2.115) node[left]{$V_{\mathrm{REF}}$};
+  \draw (M12.S) -- (3.2,1.35) -- (4.8,1.35) -- (M10.S);
+  \picN{M19}{(4.0,0.965)}
+  \node[right] at (4.08,0.965) {M19};
+  \draw (M19.D) -- (4.0,1.35) node[circ]{};
+  \draw (M19.G) -- (3.2,0.965) node[left]{$V_{\mathrm B}$};
+  \draw (M19.S) node[picgnd]{};
+  % ---- feedback MUX (SEL = TR): 1 -> V_rep, 0 -> V_OUT; output V_FB drives the M10 gate
+  \draw (6.1,0.6) -- (6.1,1.2) -- (6.7,1.45) -- (6.7,0.35) -- cycle;
+  \node at (6.55,1.2) {\scriptsize 1};
+  \node at (6.55,0.6) {\scriptsize 0};
+  \draw (M10.G) -- (5.7,2.115) -- (5.7,0.9) -- (6.1,0.9);
+  \node[right] at (5.7,1.6) {$V_{\mathrm{FB}}$};
+  \draw (6.7,1.2) -- (6.95,1.2) node[right]{$V_{\mathrm{rep}}$};
+  \draw (6.7,0.6) -- (6.95,0.6) node[right]{$V_{\mathrm{OUT}}$};
+  \draw (6.4,0.475) -- (6.4,0.1) node[below]{TR};
+  \node[left] at (6.08,0.45) {MUX};
+  % ---- EA output e: compensation Cc + Rc, pull-down MEPD
+  \draw (4.8,2.85) node[circ]{} -- (10.47,2.85);
+  \node[above] at (5.1,2.85) {$e$};
+  \draw (8.0,2.85) node[circ]{} to[C, l=$C_{\mathrm C}$] (8.0,1.65) to[R, l=$R_{\mathrm C}$] (8.0,0.35) node[picgnd]{};
+  \picN[xscale=-1]{MEPD}{(9.1,1.9)}
+  \node[left] at (9.02,1.9) {MEPD};
+  \draw (MEPD.D) -- (9.1,2.85) node[circ]{};
+  \draw (MEPD.G) -- (9.85,1.9) node[right]{$\overline{\mathrm{EN}}$};
+  \draw (MEPD.S) node[picgnd]{};
+  % ---- replica Mrep, replica load R_{1,2} and M14
+  \picN{MREP}{(11.1,2.85)}
+  \node[right] at (11.18,2.95) {M$_{\mathrm{rep}}$};
+  \begin{scope}\ctikzset{bipoles/crossing/size=.9}\draw (11.1,4.6) node[jump crossing](X){};\end{scope}
+  \draw (MREP.D) -- (X.south) (X.north) -- (11.1,5.6);
+  \draw (MREP.S) -- (11.1,2.1) node[circ]{} to[R, l_=$R_{1,2}$] (11.1,1.0);
+  \draw (11.1,2.1) -- (11.4,2.1) node[right]{$V_{\mathrm{rep}}$};
+  \picN{M14}{(11.1,0.615)}
+  \node[right] at (11.18,0.615) {M14};
+  \draw (M14.G) -- (10.3,0.615) node[left]{TR};
+  \draw (M14.S) node[picgnd]{};
+  % ---- pass device M1 (HP) / M2 (LP), gate = e (the e wire hops over the replica drain)
+  \draw (10.6,2.85) node[circ]{} -- (10.6,4.6) -- (X.west) (X.east) -- (11.87,4.6);
+  \picN{M1}{(12.5,4.6)}
+  \node[right] at (12.58,4.6) {M$_{1,2}$};
+  \draw (M1.D) -- (12.5,5.6);
+  \draw (M1.S) -- (12.5,3.6) node[circ]{} -- (15.5,3.6);
+  \node[above left] at (15.5,3.6) {$V_{\mathrm{OUT}}$};
+  % ---- minimum internal load M17
+  \picN[xscale=-1]{M17}{(12.5,1.3)}
+  \node[left] at (12.42,1.3) {M17};
+  \draw (12.5,3.6) -- (M17.D);
+  \draw (M17.G) -- (13.3,1.3) node[right]{$V_{\mathrm B}$};
+  \draw (M17.S) node[picgnd]{};
+  % ---- shared output capacitor and load (test bench)
+  \draw (14.3,3.6) node[circ]{} to[C, l_=$C_{\mathrm{OUT}}$] (14.3,2.4) to[R, l_=$R_{\mathrm{ESR}}$] (14.3,0.9) node[picgnd]{};
+  \draw (15.1,3.6) node[circ]{} to[I, l=$I_{\mathrm{LOAD}}$] (15.1,1.6) -- (15.1,0.9) node[picgnd]{};
+\end{piccircuit}

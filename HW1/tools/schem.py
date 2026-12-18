@@ -1,4 +1,4 @@
-"""Minimal SVG schematic primitives for the HW1 report (vector, embeds directly in HTML)."""
+"""Minimal SVG schematic primitives for the HW1 report figures (vector)."""
 
 INK = '#191919'
 RED = '#c0392b'
@@ -102,6 +102,10 @@ class Svg:
     def gnd(self, x, y):
         self.line((x - 10, y), (x + 10, y), width=1.8); self.line((x - 6, y + 4), (x + 6, y + 4)); self.line((x - 2, y + 8), (x + 2, y + 8))
 
-    def svg(self):
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="100%">'
-                + ''.join(self.e) + '</svg>')
+    def svg(self, font_scale=1.0, width='100%'):
+        """font_scale enlarges every font size (incl. sub/superscript tspans) for print at a small width."""
+        body = ''.join(self.e)
+        if font_scale != 1.0:
+            import re
+            body = re.sub(r'font-size="([0-9.]+)"', lambda m: f'font-size="{float(m.group(1)) * font_scale:.1f}"', body)
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{width}">' + body + '</svg>')

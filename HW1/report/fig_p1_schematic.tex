@@ -1,0 +1,76 @@
+% Part I LDO schematic (CircuiTikZ), drawn from netlist/ldo_core.inc and the Part I testbenches.
+% Bulk terminals are not drawn: NMOS bulks at ground, PMOS bulks at VIN, except MB (bulk = source).
+% Net labels V_BN, V_BP and V_FB join the nodes that carry the same name.
+\begin{piccircuit}[font=\footnotesize]
+  % ---- rail
+  \draw (0.4,5.3) -- (15.6,5.3);
+  \node[anchor=south west] at (0.4,5.36) {$V_{\mathrm{IN}}$ (2.7--4.3~V)};
+  % ---- reference current and NMOS bias mirror
+  \draw (0.4,5.3) to[I, l_=$I_{\mathrm B}$] (0.4,3.4) -- (0.4,2.0);
+  \picN[xscale=-1]{MNB}{(0.4,1.615)}
+  \node[left] at (0.32,1.615) {MNB};
+  \draw (MNB.S) node[picgnd]{};
+  \draw (MNB.G) -- (1.4,1.615) node[circ]{};
+  \draw (1.4,1.615) -- (1.4,2.3) -- (0.4,2.3) node[circ]{};
+  \node at (1.4,1.43) {$V_{\mathrm{BN}}$};
+  \picN{MNBB}{(2.4,1.615)}
+  \node[right] at (2.48,1.615) {MNBB};
+  \draw (MNBB.G) -- (1.4,1.615);
+  \draw (MNBB.S) node[picgnd]{};
+  % ---- PMOS bias diode MPBD
+  \picP[xscale=-1]{MPBD}{(2.4,4.915)}
+  \node[left] at (2.32,4.915) {MPBD};
+  \draw (MPBD.S) -- (2.4,5.3);
+  \draw (MPBD.D) -- (MNBB.D);
+  \draw (MPBD.G) -- (3.3,4.915) -- (3.3,4.2) -- (2.4,4.2) node[circ]{};
+  \node[right] at (3.33,4.5) {$V_{\mathrm{BP}}$};
+  % ---- error amplifier: MN1/MN2 pair, MP3/MP4 mirror, MN5 tail
+  \picP[xscale=-1]{MP3}{(4.6,4.915)}
+  \node[left] at (4.52,4.915) {MP3};
+  \picP{MP4}{(6.4,4.915)}
+  \node[right] at (6.48,4.915) {MP4};
+  \draw (MP3.S) -- (4.6,5.3);  \draw (MP4.S) -- (6.4,5.3);
+  \draw (MP3.G) -- (MP4.G);
+  \draw (4.6,4.1) node[circ]{} -- (5.5,4.1) -- (5.5,4.915) node[circ]{};
+  \picN{MN1}{(4.6,2.815)}
+  \node[right] at (4.68,2.815) {MN1};
+  \picN[xscale=-1]{MN2}{(6.4,2.815)}
+  \node[left] at (6.32,2.815) {MN2};
+  \draw (MP3.D) -- (MN1.D);
+  \draw (MP4.D) -- (MN2.D);
+  \draw (MN1.G) -- (3.8,2.815) node[left]{$V_{\mathrm{FB}}$};
+  \draw (MN2.G) -- (7.2,2.815) node[right]{$V_{\mathrm{REF}}$};
+  \draw (MN1.S) -- (4.6,2.0) -- (6.4,2.0) -- (MN2.S);
+  \picN{MN5}{(5.5,1.615)}
+  \node[right] at (5.58,1.615) {MN5};
+  \draw (MN5.D) -- (5.5,2.0) node[circ]{};
+  \draw (MN5.G) -- (4.7,1.615) node[left]{$V_{\mathrm{BN}}$};
+  \draw (MN5.S) node[picgnd]{};
+  % ---- EA output v_EA -> buffer gate, Miller capacitor to VOUT
+  \draw (6.4,3.7) node[circ]{} -- (8.57,3.7);
+  \node[above] at (7.4,3.7) {$v_{\mathrm{EA}}$};
+  \draw (8.2,3.7) node[circ]{} -- (8.2,2.75) to[C, l=$C_{\mathrm M}$] (8.2,1.45) -- (8.2,0.75) -- (11.4,0.75) -- (11.4,3.9) node[circ]{};
+  % ---- buffer: MPB current source, MB source follower
+  \picP{MPB}{(9.2,4.915)}
+  \node[right] at (9.28,4.915) {MPB};
+  \draw (MPB.S) -- (9.2,5.3);
+  \draw (MPB.G) -- (8.4,4.915) node[left]{$V_{\mathrm{BP}}$};
+  \picP{MB}{(9.2,3.7)}
+  \node[right] at (9.28,3.7) {MB};
+  \draw (MPB.D) -- (MB.S);
+  \draw (MB.D) node[picgnd]{};
+  \draw (9.2,4.3) node[circ]{} -- (10.15,4.3) -- (10.15,4.915) -- (10.37,4.915);
+  \node[above] at (9.7,4.3) {$v_{\mathrm{G}}$};
+  % ---- pass device
+  \picP{MPS}{(11.0,4.915)}
+  \node[right] at (11.08,4.915) {MPS};
+  \draw (MPS.S) -- (11.0,5.3);
+  \draw (MPS.D) -- (11.0,3.9) node[circ]{} -- (15.6,3.9);
+  \node[above left] at (15.6,3.9) {$V_{\mathrm{OUT}}$};
+  % ---- divider
+  \draw (12.2,3.9) node[circ]{} to[R, l_=$R_1$] (12.2,2.5) node[circ]{} to[R, l_=$R_2$] (12.2,1.1) node[picgnd]{};
+  \draw (12.2,2.5) -- (12.5,2.5) node[right]{$V_{\mathrm{FB}}$};
+  % ---- output capacitor with ESR, load
+  \draw (13.8,3.9) node[circ]{} to[C, l=$C_{\mathrm{OUT}}$] (13.8,2.6) to[R, l=$R_{\mathrm{ESR}}$] (13.8,1.1) node[picgnd]{};
+  \draw (15.2,3.9) node[circ]{} to[I, l=$I_{\mathrm{LOAD}}$] (15.2,1.9) -- (15.2,1.1) node[picgnd]{};
+\end{piccircuit}

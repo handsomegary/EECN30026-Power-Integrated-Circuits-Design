@@ -15,6 +15,19 @@ import plotstyle as ps  # noqa: E402
 from plotstyle import plt  # noqa: E402
 
 ps.setup()
+# print-size figures for the two-column report: one column 3.5 in, full width 7.16 in, all text 8 pt
+COL, FULL = 3.5, 7.16
+plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8, 'axes.labelsize': 8, 'xtick.labelsize': 8,
+                     'ytick.labelsize': 8, 'legend.fontsize': 8, 'lines.linewidth': 1.1, 'savefig.dpi': 300,
+                     'legend.handlelength': 1.8, 'legend.borderaxespad': 0.3, 'legend.columnspacing': 1.0})
+
+
+def save(fig, path):
+    fig.tight_layout(pad=0.2)
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
+    plt.close(fig)
+
+
 sys.stdout.reconfigure(encoding='utf-8')
 FIG = os.path.join(HERE, '..', 'figures')
 HW1 = json.load(open(os.path.join(HERE, '..', '..', 'HW1', 'results', 'summary_part1.json')))
@@ -129,40 +142,37 @@ print('loop grid PM min', R['pm_min_grid'])
 print('power-on', R['tran']['power_on'], {k: {kk: round(vv, 3) for kk, vv in tran[k].items()} for k in tran})
 
 # ---- figures
-fig, axs = plt.subplots(2, 1, figsize=(6.4, 4.6), sharex=True)
+fig, axs = plt.subplots(2, 1, figsize=(COL, 3.1), sharex=True)
 for j, key in enumerate([(0.001, 0.1, 3.3), (0.2, 0.1, 3.3), (0.2, 0.005, 3.3), (0.2, 5, 3.3)]):
     i = [n for n, x in enumerate(R['ac']['meas']) if (x['il'], x['resr'], x['vinp']) == key][0]
     d = ta[i][1]
     p = np.degrees(np.unwrap(np.radians(d[:, 2]))); p = p - 360 * np.round((p[0] - 180) / 360)
     x = R['ac']['meas'][i]
-    lab = f"{key[0]*1e3:g} mA, ESR {key[1]:g} Ω: {x['dcgain']:.1f} dB, PM {x['pm']:.0f}°"
+    lab = f"{key[0]*1e3:g} mA, {key[1]*1e3:g} mΩ: PM {x['pm']:.0f}°" if key[1] < 1 else f"{key[0]*1e3:g} mA, {key[1]:g} Ω: PM {x['pm']:.0f}°"
     axs[0].semilogx(d[:, 0], d[:, 1], label=lab, **ps.style(j)); axs[1].semilogx(d[:, 0], p, **ps.style(j))
 axs[0].axhline(0, color=ps.INK2, lw=0.8); axs[0].set_ylabel('Loop gain (dB)'); axs[1].set_ylabel('Phase (deg)')
-axs[1].set_xlabel('Frequency (Hz)'); axs[0].legend(fontsize=7, loc='lower left')
-axs[0].set_title('HW2(c) LDO loop gain (Vin 3.3 V, Cout 4.7 µF)', fontsize=9)
-ps.save(fig, os.path.join(FIG, 'fig_c_loop.png'))
+axs[1].set_xlabel('Frequency (Hz)'); axs[1].set_ylim(-330, 200); axs[1].legend(*axs[0].get_legend_handles_labels(), loc='lower left', title='load, ESR', title_fontsize=8)
+save(fig, os.path.join(FIG, 'fig_c_loop.png'))
 
-fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.6, 3.0))
+fig, (a1, a2) = plt.subplots(2, 1, figsize=(COL, 3.0))
 for j, (h, d) in enumerate(tl):
     a1.plot(d[:, 0], d[:, 1], label=f"{[1, 200][j]} mA", **ps.style(j))
-a1.axvspan(2.7, 3.6, color='#f0f0f0', zorder=0); a1.set_xlabel('Vin (V)'); a1.set_ylabel('VOUT (V)'); a1.legend(fontsize=7)
-a1.set_title('VOUT vs Vin', fontsize=9)
+a1.axvspan(2.7, 3.6, color='#f0f0f0', zorder=0); a1.set_xlabel('Vin (V)'); a1.set_ylabel('VOUT (V)'); a1.legend()
+a1.set_title('(a) VOUT versus Vin', loc='left')
 for j, (h, d) in enumerate(tld):
     a2.plot(d[:, 0] * 1e3, d[:, 1], label=f"Vin {[3.3, 3.6][j]} V", **ps.style(j))
-a2.set_xlabel('IL (mA)'); a2.set_ylabel('VOUT (V)'); a2.legend(fontsize=7); a2.set_title('VOUT vs load', fontsize=9)
-ps.save(fig, os.path.join(FIG, 'fig_c_dc.png'))
+a2.set_xlabel('IL (mA)'); a2.set_ylabel('VOUT (V)'); a2.legend(); a2.set_title('(b) VOUT versus load', loc='left')
+save(fig, os.path.join(FIG, 'fig_c_dc.png'))
 
-fig, ax = plt.subplots(figsize=(6.0, 2.8))
+fig, ax = plt.subplots(figsize=(COL, 2.2))
 for j, (h, d) in enumerate(tp):
     ax.semilogx(d[:, 0], d[:, 1], label=f"{[1, 200][j]} mA", **ps.style(j))
-ax.set_xlabel('Frequency (Hz)'); ax.set_ylabel('VOUT/Vin (dB)'); ax.legend(fontsize=7)
-ax.set_title('HW2(c) PSR (the ripple also reaches the bandgap and bias)', fontsize=9)
-ps.save(fig, os.path.join(FIG, 'fig_c_psr.png'))
+ax.set_xlabel('Frequency (Hz)'); ax.set_ylabel('VOUT/Vin (dB)'); ax.legend()
+save(fig, os.path.join(FIG, 'fig_c_psr.png'))
 
-fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(6.4, 5.2), sharex=True)
+fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(COL, 3.4), sharex=True)
 a1.plot(t * 1e6, tt[:, 2], label='Vin', **ps.style(0)); a1.plot(t * 1e6, tt[:, 1], label='VOUT', **ps.style(1))
-a1.plot(t * 1e6, tt[:, 3], label='VBG', **ps.style(2)); a1.legend(fontsize=7); a1.set_ylabel('V')
-a2.plot(t * 1e6, tt[:, 1], **ps.style(1)); a2.set_ylim(2.95, 3.02); a2.set_ylabel('VOUT (V)')
-a3.plot(t * 1e6, (tt[:, 4] + tt[:, 1] / 3e3) * 1e3, **ps.style(3)); a3.set_ylabel('Load (mA)'); a3.set_xlabel('Time (µs)')
-a1.set_title('HW2(c): power-on and load steps 1↔200 mA, 1↔300 mA (1 µs edges)', fontsize=9)
-ps.save(fig, os.path.join(FIG, 'fig_c_tran.png'))
+a1.plot(t * 1e6, tt[:, 3], label='VBG', **ps.style(2)); a1.legend(ncol=3, loc='lower right'); a1.set_ylabel('V'); a1.set_title('(a) power-on', loc='left')
+a2.plot(t * 1e6, tt[:, 1], **ps.style(1)); a2.set_ylim(2.95, 3.02); a2.set_ylabel('VOUT (V)'); a2.set_title('(b) VOUT zoom', loc='left')
+a3.plot(t * 1e6, (tt[:, 4] + tt[:, 1] / 3e3) * 1e3, **ps.style(3)); a3.set_ylabel('Load (mA)'); a3.set_xlabel('Time (µs)'); a3.set_title('(c) load current', loc='left')
+save(fig, os.path.join(FIG, 'fig_c_tran.png'))

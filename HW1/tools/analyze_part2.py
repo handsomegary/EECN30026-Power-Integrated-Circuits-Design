@@ -2,13 +2,13 @@
 import os, glob, json
 import numpy as np
 import hsp, loop
-from style import plt, C, note
+from style import plt, C, note, save, W1, W2
 from analyze_common import run, one, RES, FIG
 
 S = {'runs': {}}
 
 # ---------------- loop gain of each module ----------------
-fig, ax = plt.subplots(2, 2, figsize=(9.5, 5.4), sharex=True)
+fig, ax = plt.subplots(2, 2, figsize=(W2, 3.9), sharex=True)
 S['loop'] = {}
 for j, (tag, name, loads) in enumerate([('p2achp', 'HP module alone', [0.0001, 0.001, 0.01, 0.1]),
                                          ('p2aclp', 'LP module alone', [2e-6, 0.0001, 0.001, 0.01])]):
@@ -23,16 +23,16 @@ for j, (tag, name, loads) in enumerate([('p2achp', 'HP module alone', [0.0001, 0
         S['loop'][name].append(dict(il=il, dc_gain_db=g0, ugf_hz=ugf, pm_deg=pm, n_cross=nx))
         if any(abs(il - x) < 1e-12 for x in loads):
             lab = f'{il*1e3:g} mA' if il >= 1e-4 else f'{il*1e6:g} µA'
-            ax[0, j].semilogx(f, db, color=C[k], label=f'{lab}: PM {pm:.0f}°, UGF {ugf/1e3:.3g} kHz')
-            ax[1, j].semilogx(f, ph, color=C[k]); k += 1
-    ax[0, j].axhline(0, color='#9c9c9c', lw=0.8); ax[0, j].set_title(name); ax[0, j].legend(loc='lower left', fontsize=7)
-    ax[0, j].set_ylim(-60, 70); ax[1, j].set_ylim(-90, 200); ax[1, j].set_xlabel('Frequency (Hz)'); ax[1, j].set_xlim(0.001, 1e8)
+            ax[0, j].semilogx(f, db, color=C[k])
+            ax[1, j].semilogx(f, ph, color=C[k], label=f'{lab}: {pm:.0f}°, {ugf/1e3:.3g} kHz'); k += 1
+    ax[0, j].axhline(0, color='#9c9c9c', lw=0.6); ax[0, j].set_title(name); ax[1, j].legend(loc='lower left', title='I$_{LOAD}$: PM, UGF', title_fontsize=7)
+    ax[0, j].set_ylim(-60, 70); ax[1, j].set_ylim(-170, 200); ax[1, j].set_xlabel('Frequency (Hz)'); ax[1, j].set_xlim(0.001, 1e8)
 ax[0, 0].set_ylabel('Loop gain (dB)'); ax[1, 0].set_ylabel('Phase (deg)')
-fig.savefig(os.path.join(FIG, 'p2_loop.png')); plt.close(fig)
+save(fig, FIG, 'p2_loop')
 
 # ---------------- DC load regulation / IQ ----------------
 r = run('p2dc'); S['runs']['p2dc'] = os.path.basename(r)
-fig, a = plt.subplots(figsize=(6, 3.4))
+fig, a = plt.subplots(figsize=(W1, 2.2))
 S['dc'] = {}
 for k, (ext, name) in enumerate([('sw0', 'HP'), ('sw1', 'LP')]):
     d = hsp.read_post2(one(r, ext))[0]['data']
@@ -41,8 +41,7 @@ for k, (ext, name) in enumerate([('sw0', 'HP'), ('sw1', 'LP')]):
     ms = hsp.read_measure(one(r, 'ms' + ext[-1]))[0]
     S['dc'][name] = ms
 a.set_xlabel('I$_{LOAD}$ (mA)'); a.set_ylabel('V$_{OUT}$ (V)'); a.set_ylim(1.15, 1.22); a.legend()
-a.set_title('DC output vs load, each mode alone (V$_{IN}$ = 3.3 V, V$_{REF}$ = 1.2 V)')
-fig.savefig(os.path.join(FIG, 'p2_dc.png')); plt.close(fig)
+save(fig, FIG, 'p2_dc')
 
 # ---------------- mode transitions ----------------
 r = run('p2tran'); S['runs']['p2tran'] = os.path.basename(r)
@@ -64,31 +63,31 @@ for (ext, name), mt in zip(cases, ['mt0', 'mt1', 'mt2']):
         vo_lp=m['vo_lp1'], vo_hp=m['vo_hp'])
 
 d = D['Replica-assisted (proposed)']; t = d['time'] * 1e3
-fig, ax = plt.subplots(6, 1, figsize=(7.2, 9.6), sharex=True)
-ax[0].plot(t, d['v(enh)'], color=C[0], label='HP_EN'); ax[0].plot(t, d['v(enl)'], color=C[1], ls='--', label='LP_EN')
-ax[0].set_ylabel('EN (V)'); ax[0].legend(ncol=2, loc='center right')
-ax[1].plot(t, d['v(xhp.tr)'], color=C[0], label='Transition$_{HP}$ (SEL$_{HP}$)'); ax[1].plot(t, d['v(xlp.tr)'], color=C[1], ls='--', label='Transition$_{LP}$ (SEL$_{LP}$)')
-ax[1].set_ylabel('SEL (V)'); ax[1].legend(ncol=2, loc='center right')
-ax[2].plot(t, d['v(vout)'], color=C[0]); ax[2].set_ylabel('V$_{OUT}$ (V)'); ax[2].set_ylim(1.18, 1.23)
-ax[3].plot(t, d['v(xhp.e)'], color=C[0], label='V$_G$ HP (M1)'); ax[3].plot(t, d['v(xlp.e)'], color=C[1], ls='--', label='V$_G$ LP (M2)')
-ax[3].set_ylabel('Gate (V)'); ax[3].legend(ncol=2, loc='center right')
-ax[4].plot(t, d['v(xhp.vrep)'], color=C[0], label='V$_{rep}$ HP'); ax[4].plot(t, d['v(xlp.vrep)'], color=C[1], ls='--', label='V$_{rep}$ LP')
-ax[4].set_ylabel('V$_{rep}$ (V)'); ax[4].set_ylim(0, 2.2); ax[4].legend(ncol=2, loc='lower right')
-ax[5].plot(t, d['i(xhp.m1)'] * 1e3, color=C[0], label='I(M1) HP'); ax[5].plot(t, d['i(xlp.m1)'] * 1e3, color=C[1], ls='--', label='I(M2) LP')
-ax[5].set_ylabel('Pass current (mA)'); ax[5].set_xlabel('Time (ms)'); ax[5].set_ylim(-0.1, 2.6); ax[5].legend(ncol=2, loc='upper left')
-ax[0].set_title('Replica-assisted mode transitions, I$_{LOAD}$ = 1 mA, C$_{OUT}$ = 0.1 µF')
-fig.savefig(os.path.join(FIG, 'p2_tran_replica.png')); plt.close(fig)
+fig, ax = plt.subplots(6, 1, figsize=(W1, 6.2), sharex=True)
+rows = [('v(enh)', 'v(enl)', 'EN (V)', 1), ('v(xhp.tr)', 'v(xlp.tr)', 'TR = SEL (V)', 1), (None, None, 'V$_{OUT}$ (V)', 1),
+        ('v(xhp.e)', 'v(xlp.e)', 'V$_G$ (V)', 1), ('v(xhp.vrep)', 'v(xlp.vrep)', 'V$_{rep}$ (V)', 1), ('i(xhp.m1)', 'i(xlp.m1)', 'I$_{pass}$ (mA)', 1e3)]
+for a, (nh, nl, lab, sc) in zip(ax, rows):
+    if nh is None:
+        a.plot(t, d['v(vout)'], color=C[2]); a.set_ylim(1.18, 1.23)
+    else:
+        a.plot(t, d[nh] * sc, color=C[0], label='HP module (M1)'); a.plot(t, d[nl] * sc, color=C[1], ls='--', label='LP module (M2)')
+    a.set_ylabel(lab)
+ax[4].set_ylim(0, 2.2); ax[5].set_ylim(-0.1, 2.6); ax[5].set_xlabel('Time (ms)')
+ax[0].legend(ncol=2, loc='lower center', bbox_to_anchor=(0.5, 1.0), fontsize=7)
+fig.align_ylabels(ax)
+save(fig, FIG, 'p2_tran_replica')
 
-fig, ax = plt.subplots(1, 2, figsize=(10, 3.6))
+fig, ax = plt.subplots(2, 1, figsize=(W1, 3.9))
 for k, (ext, name) in enumerate(cases):
     dd = D[name]; tt = dd['time'] * 1e3
     for j, (a, b) in enumerate([(0.4, 1.4), (1.4, 3.6)]):
         msk = (tt >= a) & (tt <= b)
         ax[j].plot(tt[msk], dd['v(vout)'][msk], color=C[k], label=name, ls=['-', '--', ':'][k])
-ax[0].set_title('LP → HP (HP_EN↑ 0.5 ms, LP_EN↓ 1.0 ms)'); ax[1].set_title('HP → LP (LP_EN↑ 1.5 ms, HP_EN↓ 3.0 ms)')
-for a in ax: a.set_xlabel('Time (ms)')
-ax[0].set_ylabel('V$_{OUT}$ (V)'); ax[0].legend(loc='lower left', fontsize=7)
-fig.savefig(os.path.join(FIG, 'p2_tran_compare.png')); plt.close(fig)
+ax[0].set_title('(a) LP → HP (HP_EN↑ 0.5 ms, LP_EN↓ 1.0 ms)'); ax[1].set_title('(b) HP → LP (LP_EN↑ 1.5 ms, HP_EN↓ 3.0 ms)')
+for a in ax: a.set_xlabel('Time (ms)'); a.set_ylabel('V$_{OUT}$ (V)')
+ax[1].legend(loc='lower left')
+fig.tight_layout(h_pad=0.6)
+save(fig, FIG, 'p2_tran_compare')
 
 json.dump(S, open(os.path.join(RES, 'summary_part2.json'), 'w'), indent=1, default=float)
 print(json.dumps(S['tran'], indent=1, default=float))

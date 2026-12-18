@@ -17,6 +17,19 @@ import plotstyle as ps  # noqa: E402
 
 ps.setup()
 plt = ps.plt
+# print-size figures for the two-column report: one column 3.5 in, full width 7.16 in, all text 8 pt
+COL, FULL = 3.5, 7.16
+plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8, 'axes.labelsize': 8, 'xtick.labelsize': 8,
+                     'ytick.labelsize': 8, 'legend.fontsize': 8, 'lines.linewidth': 1.1, 'savefig.dpi': 300,
+                     'legend.handlelength': 1.8, 'legend.borderaxespad': 0.3, 'legend.columnspacing': 1.0})
+
+
+def save(fig, path):
+    fig.tight_layout(pad=0.2)
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
+    plt.close(fig)
+
+
 L, DCR, C, ESR, RON = 4.7e-6, 0.15, 47e-6, 30e-3, 0.15   # RON: average switch resistance (estimate)
 RSQ = 1039.0                                              # rnhr1000 ohm per square (W = 1 um)
 T3 = dict(R2=240.6 * RSQ, C1=25.5e-12, C2=0.80e-12, R3=5.65 * RSQ, C3=151e-12, Rf1=92.3 * RSQ)
@@ -72,20 +85,20 @@ for mod, gain in (('conv', None), ('epp', 3.0)):
 res['cases'] = cases
 json.dump(res, open(os.path.join(HERE, 'comp_design.json'), 'w'), indent=1)
 
-fig, ax = plt.subplots(2, 1, figsize=(6.4, 4.6), sharex=True)
+fig, ax = plt.subplots(2, 1, figsize=(COL, 3.6), sharex=True)
 k = 0
 for typ, A in (('III', A3(f, T3)), ('I', A1(f, T1))):
     for vin in (2.7, 4.3):
         T = A * (vin / VRAMP_CONV) * H(f, 12)
-        lab = 'Type %s, $V_{IN}$ = %.1f V' % (typ, vin)
+        lab = 'Type %s, %.1f V' % (typ, vin)
         ax[0].semilogx(f, 20 * np.log10(abs(T)), label=lab, **ps.style(k))
         ax[1].semilogx(f, np.degrees(np.unwrap(np.angle(T))), **ps.style(k))
         k += 1
 ax[0].axhline(0, color=ps.INK2, lw=0.8); ax[1].axhline(-180, color=ps.INK2, lw=0.8)
-ax[0].set_ylim(-60, 100); ax[0].set_ylabel('$|T|$ (dB)'); ax[0].legend(loc='upper right', fontsize=7)
-ax[0].set_title('Averaged loop gain, conventional modulator, 100 mA (ideal EA)', loc='left')
+ax[0].set_ylim(-60, 100); ax[0].set_ylabel('$|T|$ (dB)'); ax[0].legend(loc='upper right', ncol=1)
+ax[0].set_title('(a) magnitude', loc='left'); ax[1].set_title('(b) phase', loc='left')
 ax[1].set_ylabel('phase (deg)'); ax[1].set_xlabel('frequency (Hz)'); ax[1].set_ylim(-300, 0)
-ps.save(fig, os.path.join(HERE, 'figures', 'p1_loop.png'))
+save(fig, os.path.join(HERE, 'figures', 'p1_loop.png'))
 print('f0 = %.2f kHz, ESR zero = %.1f kHz' % (F0 / 1e3, FESR / 1e3))
 print({k: round(v, 2) for k, v in res['type3'].items() if k != 'values'}, 'Type I f_int = %.2f kHz' % res['type1']['f_int_kHz'])
 for c in cases:

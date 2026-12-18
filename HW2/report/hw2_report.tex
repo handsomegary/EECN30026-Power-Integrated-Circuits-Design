@@ -1,273 +1,454 @@
-\documentclass[10pt,a4paper]{article}
-\usepackage[margin=2.2cm]{geometry}
-\usepackage{graphicx,booktabs,amsmath,verbatim,float,hyperref}
-\usepackage{fontspec,xspace}
-\hypersetup{pdfauthor={anonymous},pdfcreator={anonymous},pdfproducer={anonymous},pdftitle={PMIC Homework 2},pdfsubject={},pdfkeywords={}}
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{cite}
+\input{../../tools/circuit_style.tex}
+\usepackage[pdftex,hidelinks,bookmarks=false]{hyperref}
+\hypersetup{pdfauthor={anonymous},pdfcreator={anonymous},pdfproducer={anonymous},
+  pdftitle={Constant-gm Bias, Bandgap Reference, LDO Biasing and a Low-IQ Bandgap},pdfsubject={},pdfkeywords={}}
+\pdfsuppressptexinfo=-1
+\renewcommand{\topfraction}{0.95}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}\renewcommand{\dbltopfraction}{0.95}\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{6}\setcounter{dbltopnumber}{2}
 \graphicspath{{../figures/}}
-\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
-\newcommand{\uA}{\,$\mu$A\xspace}
+\makeatletter\setlength{\@fptop}{0pt}\setlength{\@fpsep}{12pt plus 2pt}\setlength{\@fpbot}{0pt plus 1fil}\setlength{\@dblfptop}{0pt}\setlength{\@dblfpsep}{12pt plus 2pt}\setlength{\@dblfpbot}{0pt plus 1fil}\makeatother
 \makeatletter\newcommand\tableinput[1]{\@@input #1 }\makeatother
+\usepackage{xspace}
+\newcommand{\uA}{\,$\mu$A\xspace}
 \newcommand{\degC}{\,$^\circ$C\xspace}
-\title{Power Management IC Design --- Homework 2 (2025)\\[2pt]\large Constant-$g_m$ bias, bandgap reference, LDO biasing, low-$I_Q$ bandgap}
-\author{School\_StudentID\_hw2 \quad (Name: \texttt{<NAME>}, Student ID: \texttt{<STUDENT\_ID>})}
-\date{}
+\lstset{basicstyle=\footnotesize\ttfamily,aboveskip=2pt,belowskip=0pt,breaklines=true,columns=fullflexible,keepspaces=true,
+  breakindent=2em,postbreak=\mbox{$\hookrightarrow$\space}}
+
 \begin{document}
+\title{Constant-$g_m$ Bias, Bandgap Reference, LDO Biasing and a Low-$I_Q$ Bandgap in a 0.18-$\mu$m CMOS Process}
+\author{\textless NAME\textgreater, \textless STUDENT\_ID\textgreater}
+\markboth{EECN30026 Power Integrated Circuits Design, Homework 2, 2025}%
+{EECN30026 Power Integrated Circuits Design, Homework 2, 2025}
 \maketitle
 
-\section*{0. Setup and conventions}
-\begin{itemize}\setlength\itemsep{1pt}
-\item Simulator: Synopsys HSPICE S-2021.09 (Windows, batch mode). Every run was accepted only after checking the \texttt{.lis}
-      (no errors, ``job concluded'') and the measurement files (\texttt{.ms0/.ma0/.mt0}).
-\item Process: CIC 0.18\,$\mu$m teaching model \texttt{cic018.l}, corner TT. Devices used: 3.3-V \texttt{N\_33}/\texttt{P\_33}
-      ($L_{min}=0.35\,\mu$m; (d) also uses \texttt{P\_LV\_18}, \texttt{P\_18} and \texttt{P\_LV\_33}), high-resistance poly \texttt{rnhr1000} ($\approx1.04$\,k$\Omega$/sq), vertical substrate PNP \texttt{PNP\_V50X50}.
+\begin{abstract}
+Four reference and bias circuits are designed at transistor level in the CIC 0.18-$\mu$m process and simulated in HSPICE at the TT corner.
+(a) A constant-$g_m$ bias delivers 1.061\uA\ with $\approx$1.5\,\%/V supply sensitivity. (b) A bandgap reference gives
+$V_{BG}$ = 1.354\,V with 5.23\uA\ quiescent current, 5.15\,ppm/$^\circ$C ($-40$...120\degC), 0.0227\,mV/V line regulation and
+85.1/33.8\,dB PSRR at 1\,kHz/1\,MHz, i.e.\ a figure of merit of 0.613. (c) The Homework~1 LDO, biased by (a) and referenced to (b), keeps its
+performance within a few percent; the quiescent current rises from 618 to 661.4\uA\ and the worst-case phase margin is 51.9$^\circ$. (d) A
+bonus low-$I_Q$ bandgap built from subthreshold PTAT cells draws 26.4\,nA at 25\degC\ and reaches a figure of merit of 0.072 with
+146\,ppm/$^\circ$C and 0.0187\,mV/V; it starts in all 18 tested supply-ramp and temperature cases within 3.7\,ms.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Bandgap reference, constant-$g_m$ bias, low-dropout regulator, low quiescent current, subthreshold, HSPICE.
+\end{IEEEkeywords}
+
+%==========================================================================
+\section{Introduction and Specifications}
+\IEEEPARstart{H}{omework}~2 \cite{hw2} asks for (a) a constant-$g_m$ bias of about 1\uA, (b) a bandgap reference, (c) the LDO of
+Homework~1 \cite{hw1} biased and referenced by (a) and (b), and (d), as a bonus, a low-$I_Q$ bandgap. Table~\ref{tab:bspec} (Section~III)
+lists the bandgap specification; the figure of merit (FOM) used for (b) and (d) is
+\begin{equation}
+\text{FOM}=\text{TC (ppm/}^\circ\text{C)}\cdot I_Q\,(\mu\text{A})\cdot\text{LR (mV/V)}.\label{eq:fom}
+\end{equation}
+
+The simulation conditions are:
+\begin{itemize}
+\item Simulator: Synopsys HSPICE S-2021.09 \cite{hspice} (batch mode). Every run was accepted only after checking the \texttt{.lis} (no
+      errors, ``job concluded'') and the measurement files (\texttt{.ms0/.ma0/.mt0}).
+\item Process: CIC 0.18-$\mu$m teaching model \texttt{cic018.l} \cite{cic}, corner TT. Devices: 3.3-V \texttt{N\_33}/\texttt{P\_33}
+      ($L_{min}=0.35\,\mu$m; (d) also uses \texttt{P\_LV\_18}, \texttt{P\_18} and \texttt{P\_LV\_33}), high-resistance poly \texttt{rnhr1000}
+      ($\approx1.04$\,k$\Omega$/sq), vertical substrate PNP \texttt{PNP\_V50X50}.
 \item No ideal devices: all bias currents come from the constant-$g_m$ circuit of (a); every capacitor is a MOS capacitor
       (accumulation-mode PMOS, $\approx3.3$\,fF/$\mu$m$^2$, characterized in \texttt{moscap\_char.sp}); no ideal sources inside the circuits.
-\item HSPICE note: with the default \texttt{parhier=global}, a top-level \texttt{.param} silently overrides a subcircuit parameter of the same name
-      (including the internal \texttt{dw} of \texttt{rnhr1000}). All subcircuit parameters therefore carry unique prefixes.
+\item HSPICE note: with the default \texttt{parhier=global}, a top-level \texttt{.param} silently overrides a subcircuit parameter of the same
+      name (including the internal \texttt{dw} of \texttt{rnhr1000}). All subcircuit parameters therefore carry unique prefixes.
 \item Loop gains are measured by breaking the loop at a MOS gate with $L=1$\,GH (1e13\,H for the nA circuit of (d)) and $C=1$\,GF.
 \end{itemize}
 
+Notes on the handout \cite{hw2}: the supply condition for the ppm specification differs between pages ($V_{IN}$ 2.7--3.6\,V on p.\,5,
+$V_{IN}$ = 3.3\,V on p.\,7), so both values are reported. In the (c) comparison table (as in Homework~1) the units of the DC-gain and PM rows
+for 200\,mA appear swapped; the table here uses dB and degrees. In (d) the PNP collector connection is not shown; the vertical substrate PNP
+fixes it to ground.
+
 %==========================================================================
-\section{(a) Constant-$g_m$ bias ($\approx1\,\mu$A)}
-Topology as in the handout: P1 (diode)/N1 ($K=4$) with source resistor $R_S$, and P2/N2 (diode). PMOS and NMOS gate lines (\texttt{pg}, \texttt{ng})
-are exported to current mirrors (IPB1/2, INB1/2) that bias the other blocks. A start-up stack (four long PMOS, $L=40\,\mu$m) charges node \texttt{su};
-\texttt{Msu} injects current from \texttt{pg} to \texttt{ng} while the core is off, and \texttt{Mdet} (gate = \texttt{ng}) turns it off once the core runs.
+\section{Circuit Design and Hand Analysis}
+\subsection{(a) Constant-$g_m$ Bias ($\approx1\,\mu$A)}
+The topology is that of the handout \cite{hw2}: P1 (diode)/N1 ($K=4$) with source resistor $R_S$, and P2/N2 (diode). The PMOS and NMOS gate
+lines (\texttt{pg}, \texttt{ng}) are exported to current mirrors (IPB1/2, INB1/2) that bias the other blocks. A start-up stack (four long PMOS,
+$L=40\,\mu$m) charges node \texttt{su}; \texttt{Msu} injects current from \texttt{pg} to \texttt{ng} while the core is off, and \texttt{Mdet}
+(gate = \texttt{ng}) turns it off once the core runs.
 
-\textbf{Hand derivation.} With equal PMOS mirrors, $V_{GS,N2}=V_{GS,N1}+I R_S$. In strong inversion
-\[ I=\frac{2}{\mu_nC_{ox}(W/L)_{N2}R_S^2}\Bigl(1-\frac{1}{\sqrt K}\Bigr)^2,\qquad g_{m,N2}=\frac{2}{R_S}\Bigl(1-\frac{1}{\sqrt K}\Bigr)=\frac{1}{R_S}\ (K=4). \]
-$I\propto1/R_S^2$: the reference $R_S$ ($L_r=600\,\mu$m, $W_r=4\,\mu$m, $\approx156$\,k$\Omega$) gives only $\approx0.33\,\mu$A,
-so $L_r$ was reduced to $330\,\mu$m ($R_S=86.6$\,k$\Omega$ measured as $V_{S1}/I_{N1}$) to reach $\approx1\,\mu$A.
-Check: $V_{S1}=I R_S=1.058\,\mu\text{A}\times86.6\,\text{k}\Omega=91.6$\,mV (simulated 91.6\,mV).
-$g_{m,N2}$ is 9.7\,$\mu$S versus $1/R_S=11.5\,\mu$S: N2 runs in moderate inversion ($V_{ov}=0.18$\,V) and N1 has body effect
-($V_{th}$ 0.680\,V vs 0.650\,V), so the square-law formula is only approximate.
+With equal PMOS mirrors, $V_{GS,N2}=V_{GS,N1}+I R_S$. In strong inversion
+\begin{gather}
+I=\frac{2}{\mu_nC_{ox}(W/L)_{N2}R_S^2}\Bigl(1-\frac{1}{\sqrt K}\Bigr)^2,\label{eq:icgm}\\
+g_{m,N2}=\frac{2}{R_S}\Bigl(1-\frac{1}{\sqrt K}\Bigr)=\frac{1}{R_S}\quad(K=4).\label{eq:gmcgm}
+\end{gather}
+Because $I\propto1/R_S^2$, the reference $R_S$ ($L_r=600\,\mu$m, $W_r=4\,\mu$m, $\approx156$\,k$\Omega$) gives only $\approx0.33\,\mu$A, so
+$L_r$ was reduced to $330\,\mu$m ($R_S=86.6$\,k$\Omega$, measured as $V_{S1}/I_{N1}$) to reach $\approx1\,\mu$A. Check:
+$V_{S1}=I R_S=1.058\,\mu\text{A}\times86.6\,\text{k}\Omega=91.6$\,mV (simulated 91.6\,mV). $g_{m,N2}$ is 9.7\,$\mu$S versus
+$1/R_S=11.5\,\mu$S: N2 runs in moderate inversion ($V_{ov}=0.18$\,V) and N1 has body effect ($V_{th}$ 0.680\,V vs.\ 0.650\,V), so the
+square-law formula is only approximate. Fig.~\ref{fig:schcgm} shows the circuit and Table~\ref{tab:cgm} lists the sizes.
 
-\begin{table}[H]\centering\small
-\begin{tabular}{lllll}\toprule
-Device & $W/L$ ($\mu$m) & $m$ & $I_D$ (\,$\mu$A, 3.3 V) & region \\\midrule
-P1, P2 & 2 / 5 & 1 & 1.058 / 1.061 & sat.\\
-N1 & 2 / 5 & 4 & 1.058 & sat. ($V_{th}$ 0.680 V)\\
-N2 & 2 / 5 & 1 & 1.061 & sat. ($V_{GS}$ 0.830 V)\\
-$R_S$ (\texttt{rnhr1000}) & $L_r$ 330 / $W_r$ 4 & -- & 86.6 k$\Omega$ & --\\
-Start-up stack / Mdet & 0.5/40 ($\times$4) / 2/1 & -- & 0.246 (continuous) & --\\\bottomrule
-\end{tabular}
-\caption{(a) Sizes and currents at VDD = 3.3 V, 25\degC.}
-\end{table}
-
-\begin{table}[H]\centering\small
-\begin{tabular}{lccc}\toprule
-VDD & 2.7 V & 3.3 V & 3.6 V\\\midrule
-$I(\text{N2})$ & 1.052\uA & 1.061\uA & 1.066\uA\\\bottomrule
-\end{tabular}
-\caption{(a) $I(\text{N2})$ vs VDD; sensitivity $\approx1.5$\,\%/V. Mirror outputs IPB1 = 1.060\uA, INB1 = 1.065\uA; test-bench IDD 4.49\uA (core, start-up branch and mirrors).}
-\end{table}
-\begin{figure}[H]\centering
-\includegraphics[width=0.48\textwidth]{fig_cgm_vdd.png}\hfill\includegraphics[width=0.48\textwidth]{fig_cgm_tran.png}
-\caption{(a) $I(\text{N2})$ vs VDD, and under VDD steps 3.3$\to$2.7$\to$3.3$\to$3.6$\to$3.3 V (edges 1\,$\mu$s).}
+\begin{figure}[!tb]
+\centering\input{sch/sch_cgm.tex}
+\caption{(a) Constant-$g_m$ bias (\texttt{cgm.inc}). pg and ng are the PMOS and NMOS bias lines exported to the other blocks; labels with the same name are connected. Msa1--Msa4 form the start-up stack with gates at ground.}\label{fig:schcgm}
 \end{figure}
 
-%==========================================================================
-\section{(b) Bandgap reference}
-Handout structure: $R_1=R_2$, $R_3$, Q1 ($m=1$) and Q2 ($m=N=8$), all \texttt{PNP\_V50X50}; a two-stage op-amp (PMOS input pair, NMOS mirror,
-NMOS common-source second stage M6 with PMOS current-source load M7) forces $V_A=V_B$. Bias currents come from the constant-$g_m$ block of (a).
-Compensation: Miller capacitor (MOS cap $18\times18\,\mu$m$^2$, $\approx1.1$\,pF) with nulling resistor ($R_z$, \texttt{rnhr1000} 200/2\,$\mu$m).
-Start-up: a weak PMOS stack drives \texttt{Mst}, which pulls VBG up while VBG $<\approx0.6$\,V.
+\begin{table}[!t]
+\centering\footnotesize
+\caption{(a) Sizes and Currents at VDD = 3.3\,V, 25\degC}\label{tab:cgm}
+\setlength{\tabcolsep}{3.5pt}\begin{tabular}{@{}lllll@{}}\toprule
+Device & $W/L$ ($\mu$m) & $m$ & $I_D$ ($\mu$A) & Region\\\midrule
+P1, P2 & 2/5 & 1 & 1.058/1.061 & sat.\\
+N1 & 2/5 & 4 & 1.058 & sat.\ ($V_{th}$ 0.680\,V)\\
+N2 & 2/5 & 1 & 1.061 & sat.\ ($V_{GS}$ 0.830\,V)\\
+$R_S$ & $L_r$ 330/$W_r$ 4 & -- & 86.6\,k$\Omega$ & --\\
+Start-up / Mdet & 0.5/40 ($\times$4) / 2/1 & -- & 0.246 & --\\\bottomrule
+\end{tabular}\\[2pt]
+\parbox{\columnwidth}{\footnotesize $R_S$ is \texttt{rnhr1000}; the start-up stack current (0.246\uA) flows continuously.}
+\end{table}
 
-\textbf{Hand derivation.}
-\[ V_{BG}=V_{EB1}+\frac{R_1}{R_3}\,V_T\ln N,\qquad I_{branch}=\frac{V_T\ln N}{R_3}. \]
+\subsection{(b) Bandgap Reference}
+The handout structure \cite{hw2} uses $R_1=R_2$, $R_3$, Q1 ($m=1$) and Q2 ($m=N=8$), all \texttt{PNP\_V50X50}; a two-stage op-amp (PMOS input
+pair, NMOS mirror, NMOS common-source second stage M6 with PMOS current-source load M7) forces $V_A=V_B$. The bias currents come from the
+constant-$g_m$ block of (a). Compensation is a Miller capacitor (MOS cap $18\times18\,\mu$m$^2$, $\approx1.1$\,pF) with a nulling resistor
+($R_z$, \texttt{rnhr1000} 200/2\,$\mu$m). Start-up: a weak PMOS stack drives \texttt{Mst}, which pulls VBG up while VBG $<\approx0.6$\,V.
+The output is
+\begin{equation}
+V_{BG}=V_{EB1}+\frac{R_1}{R_3}\,V_T\ln N,\qquad I_{branch}=\frac{V_T\ln N}{R_3}.\label{eq:vbg}
+\end{equation}
 $V_T\ln8=53.8$\,mV at 25\degC; $R_1/R_3=2465/203=12.1$ (same width), so the PTAT term is $\approx0.65$\,V and $V_{EB1}\approx0.70$\,V, giving
-$V_{BG}\approx1.35$\,V. The ratio $R_1/R_3$ was tuned (\texttt{sweep\_r1.sp}) for the minimum temperature coefficient.
+$V_{BG}\approx1.35$\,V. The ratio $R_1/R_3$ was tuned (\texttt{sweep\_r1.sp}) for the minimum temperature coefficient. Fig.~\ref{fig:schbgr} shows the circuit.
 
-\begin{table}[H]\centering\small
-\begin{tabular}{lcc}\toprule
-Item & Spec & Simulated (TT)\\\midrule
-VBG (25\degC, 3.3 V) & -- & 1.354 V\\
-$I_Q$ (3.3 V, 25\degC) & $<10\,\mu$A & 5.23\uA\\
-PSRR @1 kHz / 1 MHz (no $C_{out}$) & $>60$ / $>20$ dB & 85.1 / 33.8 dB (min 30.9 dB)\\
-Line regulation (2.7--3.6 V) & $<5$ mV/V & 0.0227 mV/V\\
-TC ($-40$...120\degC) & $<20$ ppm/\degC & 5.15 (3.3 V); 5.25 (all VDD 2.7--3.6 V)\\
-Loop gain / UGF / PM & -- & 51--53 dB / 4.2--6.6 MHz / 88.5--91.4$^\circ$\\
-Start-up (99\,\%) & -- & 26.7\,$\mu$s\\
-FOM $=$ ppm$\cdot I_Q(\mu$A$)\cdot$LR(mV/V) & -- & \textbf{0.613} (0.624 with all-VDD ppm)\\\bottomrule
-\end{tabular}
-\caption{(b) Specification summary. Loop gain covers $-40/25/120$\degC\ $\times$ VDD 2.7/3.3/3.6 V.}
-\end{table}
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\textwidth]{fig_bgr_temp.png}
-\caption{(b) VBG vs temperature for VDD = 2.7, 3.0, 3.3, 3.6 V.}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.48\textwidth]{fig_bgr_psrr.png}\hfill\includegraphics[width=0.48\textwidth]{fig_bgr_tran.png}
-\caption{(b) PSRR (no output capacitor) and VBG under VDD steps.}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\textwidth]{fig_bgr_line.png}\\
-\includegraphics[width=0.6\textwidth]{fig_bgr_loop.png}
-\caption{(b) Line regulation and loop gain.}
+\begin{figure}[!tb]
+\centering\input{sch/sch_bgr.tex}
+\caption{(b) Bandgap reference (\texttt{bgr.inc}). pg is the PMOS bias line of Fig.~\ref{fig:schcgm}; Q1 and Q2 are vertical substrate PNPs; Mcc is a PMOS capacitor. Labels with the same name are connected; crossing wires without a dot are not connected.}\label{fig:schbgr}
 \end{figure}
 
-%==========================================================================
-\section{(c) HW1 LDO biased by (a) + (b)}
-The HW1 LDO (\texttt{HW1/netlist/ldo\_core.inc}: NMOS-input 5T error amplifier, PMOS source-follower buffer, P\_33 pass device
-$400\times50/0.35\,\mu$m, \texttt{rnhr1000} divider, $C_{out}=4.7\,\mu$F with ESR 0.1\,$\Omega$) is used unchanged except for two items:
-\begin{itemize}\setlength\itemsep{1pt}
-\item \textbf{Reference and bias.} The ideal 1.2 V VREF is replaced by VBG of (b) (1.354 V). The ideal 1\,$\mu$A IB is replaced by a PMOS mirror
-      (2/5\,$\mu$m) of the constant-$g_m$ PMOS line of (a), which delivers 1.061\,$\mu$A. Since $V_{OUT}=V_{REF}(1+R_1/R_2)$, $R_1$ was shortened from 301.3 to
-      244.2\,$\mu$m (calibrated in \texttt{tb\_cal.sp}) so that VOUT = 3.000 V at 1 mA.
-\item \textbf{No ideal capacitor.} The 2 pF Miller capacitor (VOUT $\to$ EA output) is a PMOS capacitor ($20\times20\,\mu$m, gate at the EA output,
-      n-well and S/D at VOUT, inverted). The size was chosen by matching the loop gain of the ideal 2 pF.
-      At ESR 5 m$\Omega$ and 200 mA the PM is 51.9$^\circ$ with the MOS cap and 51.7$^\circ$ with the ideal cap (\texttt{chk\_cm.sp}).
-      A size sweep (\texttt{chk\_cmsize.sp}) gives 57.8/51.9/46.7$^\circ$ for 16/20/24\,$\mu$m; a cap sized from the 0.7 V-bias characterization would be too large.
+\subsection{(c) Homework~1 LDO Biased by (a) and (b)}
+\begin{figure*}[!t]
+\centering\input{sch/sch_ldo.tex}
+\caption{(c) Homework~1 LDO with on-chip bias and reference (\texttt{ldo\_core\_hw2c.inc}, \texttt{ldo\_sys.inc}). pg is the constant-$g_m$ bias line and VBG the bandgap output of Figs.~\ref{fig:schcgm} and~\ref{fig:schbgr}. Labels with the same name are connected; the divider tap fb is tied to the error-amplifier input for closed-loop runs and opened for the loop-gain runs. $C_m$ is a PMOS capacitor; $C_{out}$, $R_{ESR}$ and the load $I_L$ belong to the test bench.}\label{fig:schldo}
+\end{figure*}
+
+The Homework~1 LDO \cite{hw1} (Fig.~\ref{fig:schldo}) (\texttt{HW1/netlist/ldo\_core.inc}: NMOS-input 5T error amplifier, PMOS source-follower buffer, \texttt{P\_33}
+pass device $400\times50/0.35\,\mu$m, \texttt{rnhr1000} divider, $C_{out}=4.7\,\mu$F with ESR 0.1\,$\Omega$) is used unchanged except for two
+items:
+\begin{itemize}
+\item \emph{Reference and bias.} The ideal 1.2-V VREF is replaced by VBG of (b) (1.354\,V). The ideal 1-$\mu$A IB is replaced by a PMOS mirror
+      (2/5\,$\mu$m) of the constant-$g_m$ PMOS line of (a), which delivers 1.061\uA. Since
+      \begin{equation}
+      V_{OUT}=V_{REF}\Bigl(1+\frac{R_1}{R_2}\Bigr),\label{eq:vout}
+      \end{equation}
+      $R_1$ was shortened from 301.3 to 244.2\,$\mu$m (calibrated in \texttt{tb\_cal.sp}) so that VOUT = 3.000\,V at 1\,mA.
+\item \emph{No ideal capacitor.} The 2-pF Miller capacitor (VOUT $\to$ EA output) is a PMOS capacitor ($20\times20\,\mu$m, gate at the EA
+      output, n-well and S/D at VOUT, inverted). The size was chosen by matching the loop gain of the ideal 2\,pF. At ESR 5\,m$\Omega$ and
+      200\,mA the PM is 51.9$^\circ$ with the MOS cap and 51.7$^\circ$ with the ideal cap (\texttt{chk\_cm.sp}). A size sweep
+      (\texttt{chk\_cmsize.sp}) gives 57.8/51.9/46.7$^\circ$ for 16/20/24\,$\mu$m; a cap sized from the 0.7-V-bias characterization would be too
+      large.
 \end{itemize}
-All conditions and definitions follow HW1 (Vin 3.3 V, 25\degC, $C_{out}$ 4.7\,$\mu$F, ESR 0.1\,$\Omega$; dropout = Vin$-$VOUT where VOUT has fallen
-30 mV below its value at Vin = 4.3 V; $T_R$ = time from the step start until VOUT stays within $\pm1$ mV of its final value).
+All conditions and definitions follow Homework~1 ($V_{IN}$ 3.3\,V, 25\degC, $C_{out}$ 4.7\,$\mu$F, ESR 0.1\,$\Omega$; dropout = $V_{IN}-$VOUT
+where VOUT has fallen 30\,mV below its value at $V_{IN}$ = 4.3\,V; $T_R$ = time from the step start until VOUT stays within $\pm1$\,mV of its
+final value).
 
-\begin{table}[H]\centering\small
-\begin{tabular}{lll}\toprule
-Item & HW1 (ideal VREF / IB) & HW2(c) (bandgap + constant-$g_m$)\\\midrule
-\tableinput{../c/table_c.tex}
-\bottomrule
-\end{tabular}
-\caption{(c) HW1 vs HW2(c). The ``DC gain / PM'' rows give dB and degrees (the handout's 200 mA rows have the units swapped).}
-\end{table}
-\textbf{Comments.}
-\begin{itemize}\setlength\itemsep{1pt}
-\item IQ rises by 43\,$\mu$A. 5.2\,$\mu$A of that is the bandgap and constant-$g_m$ circuit. The rest comes from IB being 1.061\,$\mu$A instead of 1\,$\mu$A,
-      because the EA tail, the buffer and the buffer-bias branch are 100$\times$, 400$\times$ and 100$\times$ mirrors of IB.
-\item The loop gain rises slightly, because the feedback factor goes from 0.40 to $1.354/3.0=0.45$. With ESR 0.1 $\Omega$, PM is 91.6$^\circ$ at 1 mA and 98.1$^\circ$ at 200 mA.
-      Over the grid ESR 5 m$\Omega$--5 $\Omega$ $\times$ 1/200/300 mA plus Vin 3.6 V, the worst PM is 51.9$^\circ$ (ESR 5 m$\Omega$, 200 mA).
-\item Dropout at 200 mA is 11 mV larger (106 vs 95 mV). This is likely because the error-amplifier input common mode is 1.354 V instead of 1.2 V, which limits how low the EA output can swing; this was not checked in detail.
-\item Line regulation and PSR also include the bandgap's own supply rejection. Both are within 0.2 mV/V and 0.1 dB of HW1, because the bandgap rejects the supply 30--90 dB better than the LDO.
-\item Vin = 2.7 V cannot give VOUT = 3.0 V (dropout). This is why line regulation is quoted for 3.3$\to$3.6 V; 3.3$\to$4.3 V is given as in HW1.
-\item Power-on (Vin ramp 0$\to$3.3 V in 50\,$\mu$s): the bandgap and bias start by themselves. VOUT reaches 99\,\% at 49\,$\mu$s with no overshoot.
-\end{itemize}
-\begin{figure}[H]\centering
-\includegraphics[width=0.48\textwidth]{fig_c_loop.png}\hfill\includegraphics[width=0.48\textwidth]{fig_c_tran.png}
-\caption{(c) Loop gain (1/200 mA, ESR 5 m$\Omega$/0.1/5 $\Omega$) and transient (power-on, 1$\leftrightarrow$200 mA and 1$\leftrightarrow$300 mA steps).}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.62\textwidth]{fig_c_dc.png}\hfill\includegraphics[width=0.36\textwidth]{fig_c_psr.png}
-\caption{(c) VOUT vs Vin and load; PSR.}
-\end{figure}
-
-%==========================================================================
-\section{(d) Bonus: low-$I_Q$ bandgap}
-\subsection*{Principle}
-The handout circuit is a stack of $N$ diode-connected PMOS in subthreshold, fed by leakage-current sources
-(PMOS with $V_{GS}=0$): L1 from VDD and L2 from VREF into node X. For a leakage device of aspect $S_L$ and diodes of aspect $S_D$,
-every cell carries the same current and drops
-\[ V_{cell}=nV_T\ln\frac{S_L}{S_D}\quad\Rightarrow\quad V_X=N\,V_{cell}\ \ (\text{PTAT}). \]
+\subsection{(d) Bonus: Low-$I_Q$ Bandgap}
+\emph{Principle.} The handout circuit \cite{hw2} is a stack of $N$ diode-connected PMOS in subthreshold, fed by leakage-current sources (PMOS
+with $V_{GS}=0$): L1 from VDD and L2 from VREF into node X. For a leakage device of aspect $S_L$ and diodes of aspect $S_D$, every cell carries
+the same current and drops
+\begin{equation}
+V_{cell}=nV_T\ln\frac{S_L}{S_D}\quad\Rightarrow\quad V_X=N\,V_{cell}\ \ (\text{PTAT}).\label{eq:vcell}
+\end{equation}
 OP1 forces PTAT1D $=V_X$ and drives the output PMOS (MTOP); OP2 forces PTAT2D $=V_Y$ (one cell below X), so the resistor carries
 $I_R=V_{cell}/R$, which is also the base current of the PNP. Hence
-\[ V_{REF}=V_{EB}\bigl((\beta+1)I_R\bigr)+N\,nV_T\ln\frac{S_L}{S_D}. \]
-Here $N=10$, L2 $=1/5\,\mu$m and the diodes $0.71/20\,\mu$m ($S_L/S_D=5.6$). Because L2 and the diodes have different $L$, their threshold voltages do not
-cancel exactly, so the ratio was tuned in simulation for the temperature coefficient: simulated $V_X-V_Y=98$\,mV at 20\degC.
-$R=6\times$\texttt{rnhr1000} (2500/1\,$\mu$m) $\approx15.6$\,M$\Omega$ gives $I_R=6.3$\,nA.
-L2 is referenced to VREF so that the stack current does not depend on VDD; L1 is kept small (0.5/5\,$\mu$m) because its drain-induced barrier lowering (DIBL) sets the line regulation.
+\begin{equation}
+V_{REF}=V_{EB}\bigl((\beta+1)I_R\bigr)+N\,nV_T\ln\frac{S_L}{S_D}.\label{eq:vref}
+\end{equation}
+Here $N=10$, L2 $=1/5\,\mu$m and the diodes $0.71/20\,\mu$m ($S_L/S_D=5.6$). Because L2 and the diodes have different $L$, their threshold
+voltages do not cancel exactly, so the ratio was tuned in simulation for the temperature coefficient: simulated $V_X-V_Y=98$\,mV at 20\degC.
+$R=6\times$\texttt{rnhr1000} (2500/1\,$\mu$m) $\approx15.6$\,M$\Omega$ gives $I_R=6.3$\,nA. L2 is referenced to VREF so that the stack current
+does not depend on VDD; L1 is kept small (0.5/5\,$\mu$m) because its drain-induced barrier lowering (DIBL) sets the line regulation. Fig.~\ref{fig:schbgd} shows the implemented circuit.
 
-\subsection*{Changes to the handout circuit}
-\begin{enumerate}\setlength\itemsep{1pt}
-\item The only BJT in this process is the vertical substrate PNP: its collector is the p-substrate (ground). The emitter is at VREF and the base at PTAT1D, as drawn.
-\item Stack devices: 1.8 V low-$V_T$ PMOS (\texttt{P\_LV\_18}, $|V_{T0}|=0.23$ V). In steady state every terminal pair of these devices stays below 1.8 V
-      (L2: $V_{DS}=V_{EB}\approx0.6$--0.8 V; diodes $\approx0.1$ V each). A first version used 3.3 V \texttt{P\_33}: its $V_{GS}=0$ current at $-40$\degC is only fA,
-      so the stack time constant $C\,nV_T/I$ was tens of ms and the reference did not start within 50 ms at $-40$\degC.
-      The low-$V_T$ device carries $\approx10^6\times$ more current per aspect ratio at $-40$\degC; the stack current is still only 0.2/0.9/4.8 nA at $-40$/20/120\degC.
-\item Both op-amps are transistor-level and self-biased from $I_R$: M27 mirrors OP2's output device (1/8) into a PMOS line \texttt{pb} and an NMOS line \texttt{nb}.
-      A first version biased the tails from the MTOP gate; this formed a positive loop inside OP1 and gave a relaxation oscillation.
-\item OP1: NMOS pair (4/2\,$\mu$m), PMOS mirror load. OP2: two-stage (PMOS pair, NMOS mirror, NMOS common-source M25 sinking $I_R$), because a single 5-transistor stage had a 57\,mV offset
-      and could not sink $I_R$ at 120\degC.
-\item Compensation (MOS caps): $\approx27$\,pF at the MTOP gate referenced to VDD (keeps $V_{SG}$ of MTOP constant during VDD steps); $5\times5\,\mu$m$^2$ Miller cap in OP2.
-      A Miller cap across MTOP was also tried; it gave large VREF jumps on VDD steps.
-\item Start-up (a zero-current state exists): MLK (3.3 V low-$V_T$ PMOS, $V_{GS}=0$, 2/1\,$\mu$m) pulls node \texttt{s} high while VREF is low; MST/MST2 then pull the MTOP gate and \texttt{pb} low.
-      MDS (gate = VREF) in series with the diode MDK pulls \texttt{s} down only when VREF $>V_{T,N}+|V_{T,P}|$ (about 1.3 V at $-40$\degC, 0.9 V at 120\degC),
-      so the kick is not released while VREF is far below its final value. If the core collapses after release, VREF falls and MLK kicks again.
-      A detector that sees VREF$-V_X$ (i.e. the PNP forward bias) was tried first; with the fast stack, $V_X$ separates from VREF before the core is biased, so it released too early.
-      In steady state the start-up draws only the MLK current (pA at 25\degC).
+\begin{figure*}[!t]
+\centering\input{sch/sch_bgd.tex}
+\caption{(d) Low-$I_Q$ bandgap (\texttt{bgd.inc}). Top: PTAT stack, OP1 with MTOP, PNP Q1 and resistor $R$, OP2. Bottom: start-up and op-amp bias lines. Labels with the same name are connected. MD3--MD9 are seven more diode-connected PMOS identical to MD1; $R$ is six \texttt{rnhr1000} segments in series; MCG and MC2 are PMOS capacitors. Bulk connections follow the netlist and are not drawn.}\label{fig:schbgd}
+\end{figure*}
+
+\emph{Changes to the handout circuit.}
+\begin{enumerate}
+\item The only BJT in this process is the vertical substrate PNP: its collector is the p-substrate (ground). The emitter is at VREF and the
+      base at PTAT1D, as drawn.
+\item Stack devices: 1.8-V low-$V_T$ PMOS (\texttt{P\_LV\_18}, $|V_{T0}|=0.23$\,V). In steady state every terminal pair of these devices
+      stays below 1.8\,V (L2: $V_{DS}=V_{EB}\approx0.6$--0.8\,V; diodes $\approx0.1$\,V each). A first version used 3.3-V \texttt{P\_33}: its
+      $V_{GS}=0$ current at $-40$\degC\ is only fA, so the stack time constant $C\,nV_T/I$ was tens of ms and the reference did not start within
+      50\,ms at $-40$\degC. The low-$V_T$ device carries $\approx10^6\times$ more current per aspect ratio at $-40$\degC; the stack current is
+      still only 0.2/0.9/4.8\,nA at $-40$/20/120\degC.
+\item Both op-amps are transistor-level and self-biased from $I_R$: M27 mirrors OP2's output device (1/8) into a PMOS line \texttt{pb} and an
+      NMOS line \texttt{nb}. A first version biased the tails from the MTOP gate; this formed a positive loop inside OP1 and gave a relaxation
+      oscillation.
+\item OP1: NMOS pair (4/2\,$\mu$m), PMOS mirror load. OP2: two-stage (PMOS pair, NMOS mirror, NMOS common-source M25 sinking $I_R$), because a
+      single 5-transistor stage had a 57-mV offset and could not sink $I_R$ at 120\degC.
+\item Compensation (MOS caps): $\approx27$\,pF at the MTOP gate referenced to VDD (keeps $V_{SG}$ of MTOP constant during VDD steps);
+      $5\times5\,\mu$m$^2$ Miller cap in OP2. A Miller cap across MTOP was also tried; it gave large VREF jumps on VDD steps.
+\item Start-up (a zero-current state exists): MLK (3.3-V low-$V_T$ PMOS, $V_{GS}=0$, 2/1\,$\mu$m) pulls node \texttt{s} high while VREF is low;
+      MST/MST2 then pull the MTOP gate and \texttt{pb} low. MDS (gate = VREF) in series with the diode MDK pulls \texttt{s} down only when
+      VREF $>V_{T,N}+|V_{T,P}|$ (about 1.3\,V at $-40$\degC, 0.9\,V at 120\degC), so the kick is not released while VREF is far below its final
+      value. If the core collapses after release, VREF falls and MLK kicks again. A detector that sees VREF$-V_X$ (i.e.\ the PNP forward bias)
+      was tried first; with the fast stack, $V_X$ separates from VREF before the core is biased, so it released too early. In steady state the
+      start-up draws only the MLK current (pA at 25\degC).
 \item MTOP $8\times2/4\,\mu$m.
 \end{enumerate}
 
-\subsection*{Results (TT, simulated with \texttt{gmin}=\texttt{gmindc}=1e-18)}
-\begin{table}[H]\centering\small
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lccc}\toprule
-Item & $-40$\degC & 25\degC & 120\degC\\\midrule
-VREF (3.3 V) & 1.574 V & 1.562 V & 1.583 V\\
-$I_Q$ (3.3 V) & 19.0 nA & \textbf{26.4 nA} & 88.6 nA\\
-Line regulation (2.7--3.6 V) & 0.010 mV/V & 0.019 mV/V & 1.0 mV/V\\
-Loop 1 (OP1+MTOP): gain / UGF / PM & 58 dB / 256 Hz / 89$^\circ$ & 61 dB / 396 Hz / 89$^\circ$ & 64 dB / 1.6 kHz / 86$^\circ$\\
-Loop 2 (OP2): gain / UGF / PM$^\dagger$ & 47 dB / 16 kHz / 90$^\circ$ & 47 dB / 21 kHz / 69$^\circ$ & 58 dB / 30 kHz / 56$^\circ$\\
-Start-up, 1\,\% settling (worst of 6 cases) & 3.7 ms & 2.3 ms & 0.8 ms\\\midrule
-TC ($-40$...120\degC) & \multicolumn{3}{c}{145 ppm/\degC (3.3 V); 146 ppm/\degC worst over VDD 2.7--3.6 V; 134 ppm/\degC over $-40$...90\degC}\\
-PSRR (25\degC, no $C_{out}$) & \multicolumn{3}{c}{77.6 dB @10 Hz, 40.2 dB @1 kHz, 12.1 dB @1 MHz (min 8.5 dB)}\\
-FOM $=$ ppm$\cdot I_Q(\mu$A$)\cdot$LR(mV/V) & \multicolumn{3}{c}{$146.0\times0.0264\times0.0187=$ \textbf{0.072} \ (part (b): 0.613)}\\\bottomrule
-\end{tabular}}
-\caption{(d) Results. $^\dagger$Loop 2 has a gain peak near the loop-1 crossover and its phase wraps at $-40$\degC (Fig.~\ref{fig:dloop}),
-so the single-number PM is not a full description; stability was confirmed in the time domain (Fig.~\ref{fig:dkick}).}
+%==========================================================================
+\section{Simulation Results}
+\subsection{(a) Constant-$g_m$ Bias}
+Table~\ref{tab:cgmvdd} and Figs.~\ref{fig:cgmvdd} and~\ref{fig:cgmtran} give $I(\text{N2})$ versus VDD and under VDD steps.
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{(a) $I(\text{N2})$ Versus VDD}\label{tab:cgmvdd}
+\begin{tabular}{@{}lccc@{}}\toprule
+VDD & 2.7\,V & 3.3\,V & 3.6\,V\\\midrule
+$I(\text{N2})$ & 1.052\uA & 1.061\uA & 1.066\uA\\\bottomrule
+\end{tabular}\\[2pt]
+\parbox{\columnwidth}{\footnotesize Sensitivity $\approx1.5$\,\%/V. Mirror outputs IPB1 = 1.060\uA, INB1 = 1.065\uA; test-bench IDD 4.49\uA\
+(core, start-up branch and mirrors).}
 \end{table}
-\textbf{Where the current goes} (20\degC, 25.5 nA): PNP emitter 14.7 nA ($I_R=6.3$ nA, $\beta+1\approx2.3$), op-amp bias $\approx9.8$ nA, PTAT stack 0.9 nA.
-\textbf{TC limit:} below $\approx80$\degC VREF falls (CTAT dominates); above $\approx80$\degC the PNP $\beta$ at nA levels and the leakage terms rise steeply,
-which bends the curve up (Fig.~\ref{fig:dtemp}).
 
-\textbf{Start-up check} (\texttt{tb\_d\_start.sp}): VDD ramps of 20\,$\mu$s and 1 ms to 2.7, 3.3 and 3.6 V at $-40$, 25 and 120\degC (18 cases).
-Pass criterion: VREF within 1\,\% of its DC value at the same temperature and VDD before the 50 ms window ends, and stays there. All 18 cases pass; the slowest takes 3.7 ms
-($-40$\degC, 2.7 V, 1 ms ramp). With the fast ramp VREF briefly follows VDD (up to 3.5 V at 120\degC) for less than 0.3 ms before the loop takes over.
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_cgm_vdd.png}
+\caption{(a) $I(\text{N2})$ versus VDD at 25\degC; shaded: 2.7--3.6\,V.}\label{fig:cgmvdd}
+\end{figure}
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\textwidth]{fig_d_temp.png}
-\caption{(d) VREF vs temperature for VDD = 2.7, 3.0, 3.3, 3.6 V.}\label{fig:dtemp}
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_cgm_tran.png}
+\caption{(a) $I(\text{N2})$ under VDD steps 3.3$\to$2.7$\to$3.3$\to$3.6$\to$3.3\,V (edges 1\,$\mu$s).}\label{fig:cgmtran}
 \end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\textwidth]{fig_d_op.png}
-\caption{(d) Internal voltages and branch currents vs temperature.}
+
+\subsection{(b) Bandgap Reference}
+Table~\ref{tab:bspec} summarizes the bandgap; Figs.~\ref{fig:bgrtemp}--\ref{fig:bgrloop} show the temperature, line, PSRR, transient and
+loop-gain results. Every specification is met with margin.
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{(b) Bandgap Specification Summary}\label{tab:bspec}
+\begin{tabular}{@{}>{\raggedright}p{2.6cm}>{\raggedright}p{1.5cm}>{\raggedright\arraybackslash}p{3.9cm}@{}}\toprule
+Item & Spec & Simulated (TT)\\\midrule
+VBG (25\degC, 3.3\,V) & -- & 1.354\,V\\
+$I_Q$ (3.3\,V, 25\degC) & $<10\,\mu$A & 5.23\uA\\
+PSRR @1\,kHz / 1\,MHz (no $C_{out}$) & $>60$ / $>20$\,dB & 85.1 / 33.8\,dB (min 30.9\,dB)\\
+Line regulation (2.7--3.6\,V) & $<5$\,mV/V & 0.0227\,mV/V\\
+TC ($-40$...120\degC) & $<20$\,ppm/\degC & 5.15 (3.3\,V); 5.25 (all VDD 2.7--3.6\,V)\\
+Loop gain / UGF / PM & -- & 51--53\,dB / 4.2--6.6\,MHz / 88.5--91.4$^\circ$\\
+Start-up (99\,\%) & -- & 26.7\,$\mu$s\\
+FOM (\ref{eq:fom}) & -- & \textbf{0.613} (0.624 with all-VDD ppm)\\\bottomrule
+\end{tabular}\\[2pt]
+\parbox{\columnwidth}{\footnotesize The loop gain covers $-40/25/120$\degC\ $\times$ VDD 2.7/3.3/3.6\,V.}
+\end{table}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_bgr_temp.png}
+\caption{(b) VBG versus temperature for VDD = 2.7, 3.0, 3.3 and 3.6\,V.}\label{fig:bgrtemp}
 \end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\textwidth]{fig_d_line.png}\\
-\includegraphics[width=0.6\textwidth]{fig_d_psrr.png}
-\caption{(d) VREF and $I_Q$ vs VDD at $-40/25/120$\degC; PSRR.}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_bgr_line.png}
+\caption{(b) Line regulation: VBG versus VDD at 25\degC.}\label{fig:bgrline}
 \end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\textwidth]{fig_d_loop.png}
-\caption{(d) Loop gains at $-40/25/120$\degC. Loop 2 is measured with loop 1 closed; the peak near 400 Hz at 25\degC comes from loop 1.}\label{fig:dloop}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_bgr_psrr.png}
+\caption{(b) PSRR (no output capacitor).}\label{fig:bgrpsrr}
 \end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.7\textwidth]{fig_d_kick.png}
-\caption{(d) Closed-loop check: 0.5 nA $\times$ 10\,$\mu$s current pulses into PTAT2D and into the MTOP gate. Peak deviation $\le1.3$ mV, at most one sign change, no growth.}\label{fig:dkick}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_bgr_tran.png}
+\caption{(b) VBG under VDD steps (edges 1\,$\mu$s).}\label{fig:bgrtran}
 \end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.72\textwidth]{fig_d_tran.png}
-\caption{(d) Start-up and VDD steps (25\degC). The handout's step pattern is stretched $\times100$ (steps every 2 ms); the circuit settles in tens of $\mu$s.
-After the steps: peak deviation 14--39 mV, 1\,\% settling $\le40\,\mu$s. Start-up first reaches 99\,\% at 58\,$\mu$s and stays within 1\,\% after 0.5 ms (overshoot to 1.7 V).}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_bgr_loop.png}
+\caption{(b) Loop gain.}\label{fig:bgrloop}
 \end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\textwidth]{fig_d_start.png}
-\caption{(d) Start-up robustness: VDD ramps of 20\,$\mu$s and 1 ms to 2.7/3.3/3.6 V at $-40$, 25 and 120\degC (first 10 ms of the 50 ms window shown).}
+
+\subsection{(c) Homework~1 LDO Biased by (a) and (b)}
+Table~\ref{tab:c} compares the LDO with ideal and with on-chip reference and bias; Figs.~\ref{fig:cloop}--\ref{fig:cpsr} show the loop gain,
+transients, DC characteristics and PSR.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{(c) Homework~1 vs.\ Homework~2(c). The ``DC Gain / PM'' Rows Give dB and Degrees (the Handout's 200\,mA Rows Have the Units
+Swapped).}\label{tab:c}
+\begin{tabular}{@{}lll@{}}\toprule
+Item & Homework~1 (ideal VREF / IB) & Homework~2(c) (bandgap + constant-$g_m$)\\\midrule
+\tableinput{../c/table_c.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_c_loop.png}
+\caption{(c) Loop gain at 1/200\,mA and ESR 5\,m$\Omega$/0.1\,$\Omega$/5\,$\Omega$.}\label{fig:cloop}
 \end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_c_tran.png}
+\caption{(c) Power-on and load steps 1$\leftrightarrow$200\,mA and 1$\leftrightarrow$300\,mA (1\,$\mu$s edges).}\label{fig:ctran}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_c_dc.png}
+\caption{(c) VOUT versus $V_{IN}$ and versus load.}\label{fig:cdc}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_c_psr.png}
+\caption{(c) PSR.}\label{fig:cpsr}
+\end{figure}
+
+\subsection{(d) Low-$I_Q$ Bandgap}
+Table~\ref{tab:d} summarizes the results (TT, simulated with \texttt{gmin} = \texttt{gmindc} = 1e-18); Figs.~\ref{fig:dtemp}--\ref{fig:dstart}
+show VREF versus temperature, the internal voltages and branch currents, line regulation, PSRR, the closed-loop check, the VDD-step
+transient, the loop gains and the start-up runs.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{(d) Results}\label{tab:d}
+\begin{tabular}{@{}lccc@{}}\toprule
+Item & $-40$\degC & 25\degC & 120\degC\\\midrule
+VREF (3.3\,V) & 1.574\,V & 1.562\,V & 1.583\,V\\
+$I_Q$ (3.3\,V) & 19.0\,nA & \textbf{26.4\,nA} & 88.6\,nA\\
+Line regulation (2.7--3.6\,V) & 0.010\,mV/V & 0.019\,mV/V & 1.0\,mV/V\\
+Loop 1 (OP1+MTOP): gain / UGF / PM & 58\,dB / 256\,Hz / 89$^\circ$ & 61\,dB / 396\,Hz / 89$^\circ$ & 64\,dB / 1.6\,kHz / 86$^\circ$\\
+Loop 2 (OP2): gain / UGF / PM$^\dagger$ & 47\,dB / 16\,kHz / 90$^\circ$ & 47\,dB / 21\,kHz / 69$^\circ$ & 58\,dB / 30\,kHz / 56$^\circ$\\
+Start-up, 1\,\% settling (worst of 6 cases) & 3.7\,ms & 2.3\,ms & 0.8\,ms\\\midrule
+TC ($-40$...120\degC) & \multicolumn{3}{c}{145\,ppm/\degC\ (3.3\,V); 146\,ppm/\degC\ worst over VDD 2.7--3.6\,V; 134\,ppm/\degC\ over $-40$...90\degC}\\
+PSRR (25\degC, no $C_{out}$) & \multicolumn{3}{c}{77.6\,dB @10\,Hz, 40.2\,dB @1\,kHz, 12.1\,dB @1\,MHz (min 8.5\,dB)}\\
+FOM (\ref{eq:fom}) & \multicolumn{3}{c}{$146.0\times0.0264\times0.0187=$ \textbf{0.072} \ (part (b): 0.613)}\\\bottomrule
+\end{tabular}\\[3pt]
+\parbox{0.9\textwidth}{\footnotesize $^\dagger$Loop 2 has a gain peak near the loop-1 crossover and its phase wraps at $-40$\degC\
+(Fig.~\ref{fig:dloop}), so the single-number PM is not a full description; stability was confirmed in the time domain
+(Fig.~\ref{fig:dkick}).}
+\end{table*}
+
+\emph{Where the current goes} (20\degC, 25.5\,nA): PNP emitter 14.7\,nA ($I_R=6.3$\,nA, $\beta+1\approx2.3$), op-amp bias $\approx9.8$\,nA,
+PTAT stack 0.9\,nA (Fig.~\ref{fig:dop}).
+
+\emph{TC limit:} below $\approx80$\degC\ VREF falls (CTAT dominates); above $\approx80$\degC\ the PNP $\beta$ at nA levels and the leakage
+terms rise steeply, which bends the curve up (Fig.~\ref{fig:dtemp}).
+
+\emph{Start-up check} (\texttt{tb\_d\_start.sp}): VDD ramps of 20\,$\mu$s and 1\,ms to 2.7, 3.3 and 3.6\,V at $-40$, 25 and 120\degC\
+(18 cases). Pass criterion: VREF within 1\,\% of its DC value at the same temperature and VDD before the 50\,ms window ends, and stays there.
+All 18 cases pass; the slowest takes 3.7\,ms ($-40$\degC, 2.7\,V, 1\,ms ramp). With the fast ramp VREF briefly follows VDD (up to 3.5\,V at
+120\degC) for less than 0.3\,ms before the loop takes over (Fig.~\ref{fig:dstart}).
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_d_temp.png}
+\caption{(d) VREF versus temperature for VDD = 2.7, 3.0, 3.3 and 3.6\,V.}\label{fig:dtemp}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_d_op.png}
+\caption{(d) Internal voltages and branch currents versus temperature (VDD = 2.7\,V).}\label{fig:dop}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_d_line.png}
+\caption{(d) VREF and $I_Q$ versus VDD at $-40/25/120$\degC.}\label{fig:dline}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_d_psrr.png}
+\caption{(d) PSRR (no output capacitor), 25\degC.}\label{fig:dpsrr}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_d_kick.png}
+\caption{(d) Closed-loop check: 0.5\,nA $\times$ 10\,$\mu$s current pulses into PTAT2D and into the MTOP gate. Peak deviation
+$\le1.3$\,mV, at most one sign change, no growth.}\label{fig:dkick}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering\includegraphics[width=\columnwidth]{fig_d_tran.png}
+\caption{(d) Start-up and VDD steps 3.3$\to$2.7$\to$3.3$\to$3.6$\to$3.3\,V (25\degC). The handout's step pattern is stretched $\times100$
+(steps every 2\,ms); the circuit settles in tens of $\mu$s. After the steps: peak deviation 14--39\,mV, 1\,\% settling $\le40\,\mu$s. Start-up
+first reaches 99\,\% at 58\,$\mu$s and stays within 1\,\% after 0.5\,ms (overshoot to 1.7\,V).}\label{fig:dtran}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=\textwidth]{fig_d_loop.png}
+\caption{(d) Loop gains at $-40/25/120$\degC. Loop 2 is measured with loop 1 closed; the peak near 400\,Hz at 25\degC\ comes from
+loop 1.}\label{fig:dloop}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=\textwidth]{fig_d_start.png}
+\caption{(d) Start-up robustness: VDD ramps of 20\,$\mu$s and 1\,ms to 2.7/3.3/3.6\,V at $-40$, 25 and 120\degC\ (first 10\,ms of the 50\,ms
+window shown).}\label{fig:dstart}
+\end{figure*}
 
 %==========================================================================
-\section*{Notes on the handout}
-\begin{itemize}\setlength\itemsep{1pt}
-\item The supply condition for the ppm specification differs between pages (Vin 2.7--3.6 V on p.\,5, Vin = 3.3 V on p.\,7); both values are reported.
-\item In the (c) comparison table (as in HW1) the units of the DC-gain and PM rows for 200 mA appear swapped; the table here uses dB and degrees.
-\item In (d) the PNP collector connection is not shown; the vertical substrate PNP fixes it to ground.
+\section{Discussion and Limitations}
+\subsection{(c) LDO With On-Chip Reference and Bias}
+\begin{itemize}
+\item IQ rises by 43\uA. 5.2\uA\ of that is the bandgap and constant-$g_m$ circuit. The rest comes from IB being 1.061\uA\ instead of
+      1\uA, because the EA tail, the buffer and the buffer-bias branch are 100$\times$, 400$\times$ and 100$\times$ mirrors of IB.
+\item The loop gain rises slightly, because the feedback factor goes from 0.40 to $1.354/3.0=0.45$. With ESR 0.1\,$\Omega$, PM is 91.6$^\circ$
+      at 1\,mA and 98.1$^\circ$ at 200\,mA. Over the grid ESR 5\,m$\Omega$--5\,$\Omega$ $\times$ 1/200/300\,mA plus $V_{IN}$ 3.6\,V, the worst PM
+      is 51.9$^\circ$ (ESR 5\,m$\Omega$, 200\,mA).
+\item Dropout at 200\,mA is 11\,mV larger (106 vs.\ 95\,mV). This is likely because the error-amplifier input common mode is 1.354\,V instead
+      of 1.2\,V, which limits how low the EA output can swing; this was not checked in detail.
+\item Line regulation and PSR also include the bandgap's own supply rejection. Both are within 0.2\,mV/V and 0.1\,dB of Homework~1, because
+      the bandgap rejects the supply 30--90\,dB better than the LDO.
+\item $V_{IN}$ = 2.7\,V cannot give VOUT = 3.0\,V (dropout). This is why line regulation is quoted for 3.3$\to$3.6\,V; 3.3$\to$4.3\,V is given
+      as in Homework~1.
+\item Power-on ($V_{IN}$ ramp 0$\to$3.3\,V in 50\,$\mu$s): the bandgap and bias start by themselves. VOUT reaches 99\,\% at 49\,$\mu$s with no
+      overshoot.
 \end{itemize}
 
-\section*{Not verified / limitations}
-\begin{itemize}\setlength\itemsep{1pt}
+\subsection{(d) Low-$I_Q$ Bandgap: Current, TC and PSRR}
+Cutting $I_Q$ from 5.23\uA\ (b) to 26.4\,nA (d) improves the FOM (\ref{eq:fom}) from 0.613 to 0.072, but the temperature coefficient rises from
+5.15 to 145\,ppm/\degC\ (the curvature above $\approx80$\degC\ comes from the nA-level PNP $\beta$ and leakage terms), and the PSRR at 1\,kHz and
+1\,MHz drops from 85.1/33.8\,dB to 40.2/12.1\,dB (Tables~\ref{tab:bspec} and~\ref{tab:d}).
+
+\subsection{Limitations}
+\begin{itemize}
 \item Only the TT corner was simulated: no SS/FF/SF/FS corners, no Monte Carlo (mismatch, op-amp offset), no layout or parasitic extraction.
-\item (d) relies on nA-level subthreshold currents (pA for the start-up pull-up) and on GMIN = 1e-18; the model's accuracy at these levels is not verified.
-\item (d) The start-up detector threshold ($V_{T,N}+|V_{T,P}|$) moves with process; the 0.25 V margin to VREF at $-40$\degC was checked only at TT.
-\item (d) During the first $\approx0.3$ ms of a fast VDD ramp VREF follows VDD, so L2 (a 1.8 V device) briefly sees up to $\approx2.7$ V; steady state stays below 1.8 V.
-\item (d) \texttt{P\_LV\_33} has no binned model, so HSPICE does not check its geometry; 2/1\,$\mu$m is inside its $W_{min}=0.8$, $L_{min}=0.45\,\mu$m limits.
-\item (d) Loop 2's AC loop gain crosses 0 dB more than once; stability rests on the time-domain pulse test.
+\item (d) relies on nA-level subthreshold currents (pA for the start-up pull-up) and on GMIN = 1e-18; the model's accuracy at these levels is
+      not verified.
+\item (d) The start-up detector threshold ($V_{T,N}+|V_{T,P}|$) moves with process; the 0.25-V margin to VREF at $-40$\degC\ was checked only at
+      TT.
+\item (d) During the first $\approx0.3$\,ms of a fast VDD ramp VREF follows VDD, so L2 (a 1.8-V device) briefly sees up to $\approx2.7$\,V;
+      steady state stays below 1.8\,V.
+\item (d) \texttt{P\_LV\_33} has no binned model, so HSPICE does not check its geometry; 2/1\,$\mu$m is inside its $W_{min}=0.8$,
+      $L_{min}=0.45\,\mu$m limits.
+\item (d) Loop 2's AC loop gain crosses 0\,dB more than once; stability rests on the time-domain pulse test.
 \item (d) The VDD-step transient uses a time axis stretched $\times100$ relative to the handout.
-\item (c) uses the HW1 LDO netlist as delivered for HW1; only TT, 25\degC was simulated for (c).
+\item (c) uses the Homework~1 LDO netlist as delivered for Homework~1; only TT, 25\degC\ was simulated for (c).
 \end{itemize}
 
-\appendix
-\section*{Appendix: netlists}
-\scriptsize
-\subsection*{(a) \texttt{cgm.inc}}\verbatiminput{../cgm.inc}
-\subsection*{(b) \texttt{bgr.inc}}\verbatiminput{../bgr.inc}
-\subsection*{(c) \texttt{ldo\_sys.inc}}\verbatiminput{../c/ldo_sys.inc}
-\subsection*{(c) \texttt{ldo\_core\_hw2c.inc} (generated from the HW1 LDO)}\verbatiminput{../c/ldo_core_hw2c.inc}
-\subsection*{(d) \texttt{bgd.inc}}\verbatiminput{../d/bgd.inc}
+%==========================================================================
+\section{Conclusion}
+The constant-$g_m$ bias (1.061\uA), the bandgap (1.354\,V, 5.23\uA, 5.15\,ppm/\degC, 0.0227\,mV/V, FOM 0.613) and the LDO biased by them
+(IQ 661.4\uA, worst PM 51.9$^\circ$) meet the Homework~2 specifications at the TT corner with no ideal devices. The low-$I_Q$ bandgap of the
+bonus part draws 26.4\,nA and reaches a FOM of 0.072, at the cost of a 146-ppm/\degC\ worst-case temperature coefficient and lower PSRR, and
+starts reliably over the tested supply ramps and temperatures.
+
+\begin{thebibliography}{1}
+\bibitem{hw2} \emph{Homework 2}, EECN30026 Power Integrated Circuits Design, 2025 (assignment handout).
+\bibitem{hw1} \emph{Homework 1}, EECN30026 Power Integrated Circuits Design, 2025 (assignment handout; LDO design reused in part (c)).
+\bibitem{hspice} Synopsys, \emph{HSPICE User Guide: Simulation and Analysis}, version S-2021.09.
+\bibitem{cic} Taiwan Semiconductor Research Institute (formerly CIC), CIC 0.18-$\mu$m CMOS teaching process: HSPICE model library
+\texttt{cic018.l} and device documentation.
+\end{thebibliography}
+
+\clearpage
+\appendices
+\onecolumn
+\section{Netlists}
+\subsection{(a) \texttt{cgm.inc}}\lstinputlisting{../cgm.inc}
+\subsection{(b) \texttt{bgr.inc}}\lstinputlisting{../bgr.inc}
+\subsection{(c) \texttt{ldo\_sys.inc}}\lstinputlisting{../c/ldo_sys.inc}
+\subsection{(c) \texttt{ldo\_core\_hw2c.inc} (Generated From the Homework~1 LDO)}\lstinputlisting{../c/ldo_core_hw2c.inc}
+\subsection{(d) \texttt{bgd.inc}}\lstinputlisting{../d/bgd.inc}
 \end{document}

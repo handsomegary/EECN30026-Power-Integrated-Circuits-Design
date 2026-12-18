@@ -1,0 +1,79 @@
+% (d) low-IQ bandgap, netlist ../d/bgd.inc. Nets with the same name are connected.
+\begin{piccircuit}[font=\footnotesize]
+% ================= top row: PTAT stack, OP1, MTOP / Q1 / R, OP2 =================
+\draw (-0.4,5.0) node[above right]{VDD} -- (14.2,5.0);
+\draw (-0.4,0.4) -- (14.2,0.4); \draw (6.9,0.4) node[picgnd]{};
+% PTAT stack: ML1 (from VDD), ML2 (from VREF), MD1..MD10 (diode-connected)
+\picP{ML1}{(0.8,4.615)} \draw (ML1.S)--(0.8,5.0); \draw (ML1.G)--++(0,0.385);
+\picP{ML2}{(2.3,4.45)} \draw (ML2.G)|-(ML2.S); \draw (ML2.S)--++(0.15,0) node[right]{VREF};
+\draw (ML1.D)--(0.8,4.0) node[circ]{} node[left]{x} -- (2.3,4.0)--(ML2.D);
+\picP{MD1}{(0.8,3.6)} \draw (MD1.G)|-(MD1.D); \draw (0.8,3.215) node[circ]{} node[right]{y};
+\picP{MD2}{(0.8,2.83)} \draw (MD2.G)|-(MD2.D);
+\draw[dotted] (MD2.D)--(0.8,1.85); \node[right] at (0.95,2.1){MD3--MD9};
+\picP{MD10}{(0.8,1.2)} \draw (MD10.S)--(0.8,1.85); \draw (MD10.G)|-(MD10.D); \draw (MD10.D)--(0.8,0.4);
+\node[right] at (1.05,4.6){ML1}; \node[right] at (2.55,4.15){ML2};
+\node[right] at (1.05,3.7){MD1}; \node[right] at (1.05,2.85){MD2}; \node[right] at (1.05,1.25){MD10};
+% OP1: M11/M12 (NMOS pair), M1T tail, M13/M14 mirror; MCG at gt
+\picP[xscale=-1]{M13}{(3.8,4.615)} \picP{M14}{(5.2,4.615)}
+\draw (M13.S)--(3.8,5.0); \draw (M14.S)--(5.2,5.0); \draw (M13.G)--(M14.G);
+\draw (4.5,4.615) node[circ]{} |- (3.8,4.0) node[circ]{} node[left]{a1};
+\picN{M11}{(3.8,2.9)} \picN[xscale=-1]{M12}{(5.2,2.9)}
+\draw (M13.D)--(M11.D); \draw (M14.D)--(M12.D);
+\draw (M11.G)--++(-0.1,0) node[left]{p1}; \draw (M12.G)--++(0.1,0) node[right]{x};
+\draw (M11.S)--(3.8,2.3)--(5.2,2.3)--(M12.S); \picN{M1T}{(4.5,1.7)} \draw (M1T.D)--(4.5,2.3) node[circ]{};
+\draw (M1T.S)--(4.5,0.4); \draw (M1T.G)--++(-0.1,0) node[left]{nb};
+\draw (5.2,3.6) node[circ]{} node[left]{gt} -- (6.85,3.6) -- (6.85,4.615);
+\draw (6.3,5.0) to[C,l=MCG] (6.3,3.6) node[circ]{};
+\node[left] at (3.55,4.615){M13}; \node[right] at (5.45,4.45){M14}; \node[left] at (3.55,3.35){M11};
+\node[right] at (5.45,2.65){M12}; \node[right] at (4.75,1.55){M1T};
+% MTOP, Q1 (substrate PNP: collector = substrate), R = 6 x rnhr1000 in series
+\picP{MTOP}{(7.6,4.615)} \draw (MTOP.S)--(7.6,5.0); \draw (6.85,4.615)--(MTOP.G);
+\node[right] at (7.85,4.75){MTOP ($\times$8)};
+\draw (MTOP.D)--(7.6,3.95) node[circ]{} -- (8.9,3.95) node[right]{VREF};
+\draw (7.6,3.3) node[pnp,xscale=-1,scale=.6](Q1){}; \draw (Q1.E)--(7.6,3.95); \draw (Q1.C)--(7.6,0.4);
+\draw (Q1.B)--(8.15,3.3) node[circ]{} node[above right]{p1} to[R,l=$R$ (6$\times$)] (8.15,2.0) node[circ]{} node[below]{p2};
+\node[left] at (7.35,3.3){Q1};
+% OP2: M21/M22 (PMOS pair), M2T tail, M23/M24 mirror, M25 + M26 at p2, MC2 (o2 to p2)
+\draw (8.15,2.0)--(9.0,2.0)--(9.0,3.1)--(9.17,3.1);
+\picP{M2T}{(10.7,4.615)} \draw (M2T.S)--(10.7,5.0); \draw (M2T.G)--++(-0.1,0) node[left]{pb};
+\picP{M21}{(9.8,3.1)} \picP[xscale=-1]{M22}{(11.6,3.1)}
+\draw (M2T.D)--(10.7,3.6) node[circ]{}; \draw (M21.S)--(9.8,3.6)--(11.6,3.6)--(M22.S);
+\draw (M22.G)--++(0.1,0) node[right]{y};
+\picN[xscale=-1]{M23}{(9.8,1.7)} \picN{M24}{(11.6,1.7)}
+\draw (M21.D)--(M23.D); \draw (M22.D)--(M24.D); \draw (M23.G)--(M24.G);
+\draw (10.7,1.7) node[circ]{} |- (9.8,2.35) node[circ]{} node[left]{a2};
+\draw (M23.S)--(9.8,0.4); \draw (M24.S)--(11.6,0.4);
+\draw (11.6,2.4) node[circ]{} -- (11.95,2.4) node[circ]{} node[above]{o2} -- (11.95,1.2);
+\picP{M26}{(13.2,4.615)} \draw (M26.S)--(13.2,5.0); \draw (M26.G)--++(-0.1,0) node[left]{pb};
+\picN{M25}{(13.2,1.2)} \draw (M25.S)--(13.2,0.4); \draw (11.95,1.2)--(M25.G);
+\draw (M26.D)--(M25.D); \draw (13.2,3.1) node[circ]{} node[right]{p2};
+\draw (11.95,2.4) to[C,l_=MC2] (13.2,2.4) node[circ]{};
+\node[right] at (10.05,2.75){M21}; \node[left] at (11.35,2.75){M22}; \node[right] at (10.95,4.75){M2T};
+\node[left] at (9.55,1.55){M23}; \node[right] at (11.85,1.0){M24};
+\node[right] at (13.45,4.4){M26}; \node[right] at (13.45,1.05){M25};
+% ================= bottom row: start-up and bias lines =================
+\draw (-0.4,-0.5) node[above right]{VDD} -- (8.4,-0.5);
+\draw (-0.4,-4.1) -- (8.4,-4.1); \draw (3.4,-4.1) node[picgnd]{};
+% start-up: MLK, MDS, MDK, MST (gt), MST2 (pb)
+\picP{MLK}{(0.8,-0.885)} \draw (MLK.G)--++(0,0.385);
+\picN{MDS}{(0.8,-2.05)} \draw (MLK.D)--(MDS.D); \draw (MDS.G)--++(-0.1,0) node[left]{VREF};
+\picP[yscale=-1]{MDK}{(0.8,-3.1)} \draw (MDS.S)--(MDK.D); \draw (0.8,-2.575) node[circ]{} node[right]{k3};
+\draw (MDK.S)--(0.8,-4.1); \draw (MDK.G)--++(-0.12,0)|-(0.05,-4.1);
+\draw (0.8,-1.45) node[circ]{} -- (3.0,-1.45) node[above left]{s};
+\picN{MST}{(2.6,-2.8)} \draw (MST.S)--(2.6,-4.1); \draw (MST.D)--++(0,0.2) node[above]{gt};
+\draw (1.8,-1.45) node[circ]{} -- (1.8,-2.8) -- (MST.G);
+\picN{MST2}{(3.8,-2.8)} \draw (MST2.S)--(3.8,-4.1); \draw (MST2.D)--++(0,0.2) node[above]{pb};
+\draw (3.0,-1.45) -- (3.0,-2.8) -- (MST2.G);
+\node[right] at (1.05,-0.95){MLK}; \node[right] at (1.05,-2.0){MDS}; \node[right] at (1.05,-3.25){MDK};
+\node[right] at (2.85,-3.3){MST}; \node[right] at (4.05,-3.3){MST2};
+% bias lines: M27, MPB (diode, pb), MPM, MNB (diode, nb)
+\picP[xscale=-1]{MPB}{(6.20,-0.885)} \picP{MPM}{(7.60,-0.885)}
+\draw (MPB.G)--(MPM.G);
+\draw (6.90,-0.885) node[circ]{} |- (6.20,-1.5) node[circ]{} node[left]{pb};
+\picN[xscale=-1]{M27}{(6.20,-3.1)} \draw (M27.S)--(6.20,-4.1); \draw (MPB.D)--(M27.D);
+\draw (M27.G)--++(0.1,0) node[right]{o2};
+\picN[xscale=-1]{MNB}{(7.60,-2.6)} \draw (MNB.S)--(7.60,-4.1); \draw (MPM.D)--(MNB.D);
+\draw (MNB.G)|-(7.60,-2.0) node[circ]{} node[left]{nb};
+\node[left] at (5.95,-0.8){MPB}; \node[right] at (7.85,-1.0){MPM};
+\node[left] at (5.95,-3.25){M27}; \node[right] at (8.00,-2.9){MNB};
+\end{piccircuit}

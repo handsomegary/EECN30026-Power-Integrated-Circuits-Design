@@ -1,0 +1,40 @@
+% (c) Homework 1 LDO core with on-chip bias and reference, netlists ../c/ldo_sys.inc, ../c/ldo_core_hw2c.inc
+\begin{piccircuit}[font=\footnotesize]
+\draw (-0.9,4.6) node[above right]{VIN} -- (11.7,4.6);
+\draw (-0.9,-0.4) -- (11.7,-0.4); \draw (5.75,-0.4) node[picgnd]{};
+% bias: MIB (mirror of the constant-gm line pg), MNB diode, MNBB, MPBD diode
+\picP[xscale=-1]{MIB}{(0,4.215)} \draw (MIB.S)--(0,4.6); \draw (MIB.G)--++(0.15,0) node[above]{pg};
+\picN[xscale=-1]{MNB}{(0,0.6)} \draw (MNB.S)--(0,-0.4); \draw (MIB.D)--(MNB.D);
+\picN{MNBB}{(1.6,0.6)} \draw (MNBB.S)--(1.6,-0.4); \draw (MNB.G)--(MNBB.G);
+\draw (0.8,0.6) node[circ]{} |- (0,1.35) node[circ]{} node[left]{ib};
+\picP[xscale=-1]{MPBD}{(1.6,4.215)} \draw (MPBD.S)--(1.6,4.6); \draw (MPBD.D)--(MNBB.D);
+\draw (MPBD.G)--(2.35,4.215)--(2.35,3.5)--(1.6,3.5) node[circ]{} node[left]{pbd};
+% error amplifier: MN1/MN2 pair, MN5 tail, MP3/MP4 mirror
+\picP[xscale=-1]{MP3}{(3.6,4.215)} \picP{MP4}{(5.0,4.215)}
+\draw (MP3.S)--(3.6,4.6); \draw (MP4.S)--(5.0,4.6); \draw (MP3.G)--(MP4.G);
+\draw (4.3,4.215) node[circ]{} |- (3.6,3.5) node[circ]{} node[left]{d1};
+\picN{MN1}{(3.6,1.8)} \picN[xscale=-1]{MN2}{(5.0,1.8)}
+\draw (MP3.D)--(MN1.D); \draw (MP4.D)--(MN2.D);
+\draw (MN1.G)--++(-0.12,0) node[left]{fb}; \draw (MN2.G)--++(0.15,0) |- ++(0,-0.35) node[below]{VBG};
+\draw (MN1.S)--(3.6,1.2)--(5.0,1.2)--(MN2.S); \picN{MN5}{(4.3,0.6)} \draw (MN5.D)--(4.3,1.2) node[circ]{};
+\draw (MN5.S)--(4.3,-0.4); \draw (MN5.G)--++(-0.12,0) node[left]{ib};
+\draw (5.0,3.0) node[circ]{} node[right]{vea};
+% buffer MB (PMOS source follower) with MPB load, pass device MPS
+\picP{MB}{(6.9,2.3)} \draw (MB.D)--(6.9,-0.4);
+\draw (5.0,3.0)--(5.9,3.0)--(5.9,2.3)--(MB.G);
+\picP{MPB}{(6.9,4.215)} \draw (MPB.S)--(6.9,4.6); \draw (MPB.D)--(MB.S);
+\draw (MPB.G)--++(-0.12,0) node[left]{pbd};
+\draw (6.9,3.2) node[circ]{} node[left]{vg}; \draw (6.9,3.2)--(7.6,3.2)--(7.6,4.215);
+\picP{MPS}{(8.6,4.215)} \draw (MPS.S)--(8.6,4.6); \draw (7.6,4.215)--(MPS.G);
+% divider, Miller MOS capacitor Cm (VOUT to vea), off-chip Cout with ESR and the load
+\draw (MPS.D)--(8.6,3.4) node[circ]{} to[R,l_=$R_1$] (8.6,2.25) node[circ]{} node[right=2pt]{fb} to[R,l_=$R_2$] (8.6,1.1) -- (8.6,-0.4);
+\draw (8.6,3.4)--(11.4,3.4) node[above]{VOUT};
+\draw (9.5,3.4) node[circ]{} to[C,l=$C_m$] (9.5,2.3) -- ++(0,-0.15) node[below]{vea};
+\draw (10.5,3.4) node[circ]{} to[C,l=$C_{out}$] (10.5,2.25) to[R,l=$R_{ESR}$] (10.5,1.1) -- (10.5,-0.4);
+\draw (11.4,3.4) to[I,l=$I_L$] (11.4,1.1) -- (11.4,-0.4);
+% device names
+\node[left] at (-0.25,4.215){MIB}; \node[left] at (-0.25,0.6){MNB}; \node[right] at (1.85,0.6){MNBB};
+\node[left] at (1.35,3.7){MPBD}; \node[left] at (3.35,3.95){MP3}; \node[right] at (5.25,3.95){MP4};
+\node[left] at (3.35,2.12){MN1}; \node[right] at (5.25,2.12){MN2}; \node[right] at (4.55,0.45){MN5};
+\node[right] at (7.15,2.1){MB}; \node[right] at (7.15,3.95){MPB}; \node[right] at (8.85,3.95){MPS ($\times$400)};
+\end{piccircuit}
